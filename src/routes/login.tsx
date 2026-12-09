@@ -1,14 +1,37 @@
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { Zap } from 'lucide-react'
 
 import { LoginForm } from '#/components/login-form'
+import { resolveSafeRedirect } from '#/lib/auth-redirect'
+import { getServerSession } from '#/lib/auth-session'
+
+interface LoginSearch {
+  redirect?: string
+}
 
 export const Route = createFileRoute('/login')({
+  validateSearch: (search: Record<string, unknown>): LoginSearch => {
+    if (typeof search.redirect !== 'string') {
+      return {}
+    }
+
+    return {
+      redirect: resolveSafeRedirect(search.redirect),
+    }
+  },
+  beforeLoad: async () => {
+    const session = await getServerSession()
+    if (session?.user) {
+      throw redirect({ to: '/' })
+    }
+  },
   component: LoginPage,
 })
 
 function LoginPage() {
-  const navigate = useNavigate()
+  const navigate = Route.useNavigate()
+  const { redirect: redirectTarget } = Route.useSearch()
+  const safeRedirect = resolveSafeRedirect(redirectTarget)
 
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
@@ -23,7 +46,7 @@ function LoginPage() {
         </div>
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-xs">
-            <LoginForm onSuccess={() => navigate({ to: '/' })} />
+            <LoginForm onSuccess={() => navigate({ href: safeRedirect })} />
           </div>
         </div>
       </div>
