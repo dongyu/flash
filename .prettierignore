@@ -1,0 +1,8 @@
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+.cloudflare
+.output
+.tanstack
+coverage
+src/components/ui
