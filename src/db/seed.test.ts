@@ -1,27 +1,15 @@
 // @vitest-environment node
-import { resolve } from 'node:path'
-import Database from 'better-sqlite3'
 import { count } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { describe, expect, it } from 'vitest'
 
 import * as schema from '#/db/schema'
 import { DEFAULT_SEED_USER, seedDevUser } from '#/db/seed'
-import { createAuth } from '#/lib/auth-shared'
+import { createTestAuthContext } from '#/test/auth-sqlite'
 
 describe('seedDevUser', () => {
   it('creates a sign-in ready user idempotently across repeated runs', async () => {
-    const sqlite = new Database(':memory:')
+    const { sqlite, db, auth } = createTestAuthContext()
     try {
-      const db = drizzle(sqlite, { schema })
-      migrate(db, { migrationsFolder: resolve(process.cwd(), 'drizzle') })
-      const auth = createAuth({
-        db,
-        secret: 'test-secret-with-at-least-32-characters',
-        baseURL: 'http://localhost:3000',
-      })
-
       const first = await seedDevUser({ db, auth })
       expect(first.created).toBe(true)
       expect(first.username).toBe(DEFAULT_SEED_USER.username.toLowerCase())

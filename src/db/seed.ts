@@ -16,17 +16,9 @@ export const DEFAULT_SEED_USER = {
   password: 'Password123!',
 } as const
 
-export interface SeedUserInput {
-  username?: string
-  name?: string
-  email?: string
-  password?: string
-}
-
 export interface SeedDevUserOptions {
   db: BetterSQLite3Database<typeof schema>
   auth: AuthInstance
-  user?: SeedUserInput
 }
 
 export interface SeedDevUserResult {
@@ -39,13 +31,12 @@ export interface SeedDevUserResult {
 export async function seedDevUser({
   db,
   auth,
-  user: input,
 }: SeedDevUserOptions): Promise<SeedDevUserResult> {
-  const username = (input?.username ?? DEFAULT_SEED_USER.username).trim()
+  const username = DEFAULT_SEED_USER.username.trim()
   const normalizedUsername = username.toLowerCase()
-  const email = (input?.email ?? DEFAULT_SEED_USER.email).trim().toLowerCase()
-  const name = (input?.name ?? DEFAULT_SEED_USER.name).trim()
-  const password = input?.password ?? DEFAULT_SEED_USER.password
+  const email = DEFAULT_SEED_USER.email.trim().toLowerCase()
+  const name = DEFAULT_SEED_USER.name.trim()
+  const password = DEFAULT_SEED_USER.password
 
   const existing = await db
     .select({ id: schema.user.id })

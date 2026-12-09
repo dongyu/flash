@@ -31,7 +31,6 @@ export const Route = createFileRoute('/login')({
 function LoginPage() {
   const navigate = Route.useNavigate()
   const { redirect: redirectTarget } = Route.useSearch()
-  const safeRedirect = resolveSafeRedirect(redirectTarget)
 
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
@@ -46,7 +45,9 @@ function LoginPage() {
         </div>
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-xs">
-            <LoginForm onSuccess={() => navigate({ href: safeRedirect })} />
+            <LoginForm
+              onSuccess={() => navigate({ href: redirectTarget ?? '/' })}
+            />
           </div>
         </div>
       </div>
