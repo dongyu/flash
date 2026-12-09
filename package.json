@@ -29,6 +29,7 @@
     "db:push": "drizzle-kit push",
     "db:pull": "drizzle-kit pull",
     "db:studio": "drizzle-kit studio",
+    "db:seed": "tsx src/db/seed.ts",
     "db:d1:create": "node scripts/d1.mjs create",
     "db:d1:migrate:local": "node scripts/d1.mjs migrate --local",
     "db:d1:migrate:remote": "node scripts/d1.mjs migrate",
