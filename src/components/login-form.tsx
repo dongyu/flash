@@ -1,5 +1,9 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useState } from 'react'
+import { useForm } from 'react-hook-form'
 import { cn } from 'cn'
+import { z } from 'zod'
 
 import { Button } from '#/components/ui/button'
 import {
@@ -9,46 +13,107 @@ import {
   FieldLabel,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '#/components/ui/input-group'
 import { authClient } from '#/lib/auth-client'
+
+const CREDENTIAL_ERROR_CODES = new Set([
+  'INVALID_USERNAME_OR_PASSWORD',
+  'INVALID_EMAIL_OR_PASSWORD',
+  'INVALID_USERNAME',
+  'INVALID_PASSWORD',
+  'USER_NOT_FOUND',
+])
+
+const CREDENTIAL_ERROR_MESSAGE_PATTERN =
+  /invalid.*(username|password)|user not found/i
+
+interface SignInErrorShape {
+  code?: string
+  message?: string
+  status?: number
+}
+
+function resolveSignInErrorMessage(error: SignInErrorShape): string {
+  if (
+    error.status === 401 ||
+    (error.code && CREDENTIAL_ERROR_CODES.has(error.code)) ||
+    (!error.status &&
+      !error.code &&
+      CREDENTIAL_ERROR_MESSAGE_PATTERN.test(error.message ?? ''))
+  ) {
+    return '账号或密码错误'
+  }
+
+  return '登录失败，请稍后重试'
+}
+
+const loginSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, '请输入账号')
+    .min(3, '账号长度至少为 3 个字符')
+    .max(30, '账号长度不能超过 30 个字符')
+    .regex(/^[a-zA-Z0-9_.]+$/, '账号只能包含字母、数字、下划线和点号'),
+  password: z.string().min(1, '请输入密码'),
+})
+
+type LoginFormValues = z.infer<typeof loginSchema>
 
 interface LoginFormProps extends React.ComponentProps<'form'> {
   onSuccess?: () => void | Promise<void>
 }
 
 export function LoginForm({ className, onSuccess, ...props }: LoginFormProps) {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    mode: 'all',
+    defaultValues: {
+      username: '',
+      password: '',
+    },
+  })
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function onSubmit(values: LoginFormValues) {
+    if (isSubmitting) {
+      return
+    }
+
     setErrorMessage(null)
-    setIsSubmitting(true)
 
     try {
       const result = await authClient.signIn.username({
-        username,
-        password,
+        username: values.username,
+        password: values.password,
       })
 
       if (result.error) {
-        setErrorMessage('账号或密码错误')
+        setErrorMessage(resolveSignInErrorMessage(result.error))
         return
       }
 
       await onSuccess?.()
     } catch {
       setErrorMessage('登录失败，请稍后重试')
-    } finally {
-      setIsSubmitting(false)
     }
   }
 
   return (
     <form
+      noValidate
       className={cn('flex flex-col gap-6', className)}
-      onSubmit={handleSubmit}
+      onSubmit={handleSubmit(onSubmit)}
       {...props}
     >
       <FieldGroup>
@@ -58,36 +123,65 @@ export function LoginForm({ className, onSuccess, ...props }: LoginFormProps) {
             请输入您的账号和密码以继续
           </p>
         </div>
-        <Field>
+        <Field data-invalid={!!errors.username}>
           <FieldLabel htmlFor="username">账号</FieldLabel>
           <Input
             id="username"
-            name="username"
             type="text"
             autoComplete="username"
             placeholder="请输入账号"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            required
+            aria-invalid={!!errors.username}
+            aria-describedby={errors.username ? 'username-error' : undefined}
+            {...register('username')}
           />
+          <FieldError id="username-error" errors={[errors.username]} />
         </Field>
-        <Field>
+        <Field data-invalid={!!errors.password}>
           <FieldLabel htmlFor="password">密码</FieldLabel>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="请输入密码"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+          <InputGroup>
+            <InputGroupInput
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="请输入密码"
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? 'password-error' : undefined}
+              {...register('password')}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                type="button"
+                size="icon-xs"
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                aria-pressed={showPassword}
+                aria-controls="password"
+                onClick={() => setShowPassword((prev) => !prev)}
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+          <FieldError id="password-error" errors={[errors.password]} />
         </Field>
         {errorMessage ? <FieldError>{errorMessage}</FieldError> : null}
         <Field>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? '登录中...' : '登录'}
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <span>登录中...</span>
+              </>
+            ) : (
+              '登录'
+            )}
           </Button>
         </Field>
       </FieldGroup>
