@@ -1,0 +1,55 @@
+import type { ComponentProps } from 'react'
+import { Link, useRouteContext } from '@tanstack/react-router'
+import { LayoutDashboard, Zap } from 'lucide-react'
+
+import { NavMain } from '#/components/nav-main'
+import type { NavMainItem } from '#/components/nav-main'
+import { NavUser } from '#/components/nav-user'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+} from '#/components/ui/sidebar'
+
+const navMainItems: Array<NavMainItem> = [
+  {
+    title: '概览',
+    url: '/',
+    icon: <LayoutDashboard />,
+  },
+]
+
+export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
+  const { user } = useRouteContext({ from: '/_authenticated' })
+
+  return (
+    <Sidebar collapsible="icon" {...props}>
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" render={<Link to="/" />}>
+              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                <Zap className="size-4" />
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-semibold">Flash</span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <NavMain items={navMainItems} />
+      </SidebarContent>
+      <SidebarFooter>
+        <NavUser user={user} />
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  )
+}
