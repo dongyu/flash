@@ -25,6 +25,7 @@ export interface DataTablePaginationLabels {
     pageCount: number
     total: number
   }) => string
+  formatSelectedCount?: (count: number) => string
   formatPageSizeOption?: (size: number) => string
 }
 
@@ -86,8 +87,15 @@ export function DataTablePagination({
   const nextLabel = labels?.next ?? '下一页'
   const pageSizeAriaLabel = labels?.pageSizeAriaLabel ?? '每页条数'
   const formatInfo = labels?.formatInfo ?? defaultFormatInfo
+  const formatSelectedCount =
+    labels?.formatSelectedCount ?? ((count: number) => `已选 ${count} 项`)
   const formatPageSizeOption =
     labels?.formatPageSizeOption ?? ((size: number) => `${size} 条/页`)
+
+  const rowSelection = instance.table.state.rowSelection
+  const selectedCount = Object.keys(rowSelection).filter((id) =>
+    Boolean(rowSelection[id]),
+  ).length
   const pageAriaLabel =
     labels?.pageAriaLabel ?? ((targetPage: number) => `第 ${targetPage} 页`)
 
@@ -110,8 +118,13 @@ export function DataTablePagination({
         className,
       )}
     >
-      <div className="text-muted-foreground">
-        {formatInfo({ page, pageCount, total })}
+      <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+        {selectedCount > 0 ? (
+          <span data-slot="data-table-pagination-selected">
+            {formatSelectedCount(selectedCount)}
+          </span>
+        ) : null}
+        <span>{formatInfo({ page, pageCount, total })}</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
