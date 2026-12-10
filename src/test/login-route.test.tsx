@@ -290,6 +290,58 @@ describe('/login and _authenticated route integration', () => {
     ).toBeInTheDocument()
   })
 
+  it('redirects authenticated users away from /login to / without looping when redirect points to /login', async () => {
+    const authenticatedUser = {
+      id: 'user-1',
+      name: 'Demo User',
+      email: 'demo@example.com',
+      image: null,
+    }
+    getServerSessionMock.mockResolvedValue({ user: authenticatedUser })
+
+    const router = createTestRouter('/login?redirect=%2Flogin%3Ffoo%3Dbar')
+    render(<RouterProvider router={router} />)
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/')
+    })
+    expect(
+      await screen.findByRole('heading', { name: '概览' }),
+    ).toBeInTheDocument()
+    expect(getServerSessionMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('navigates to / after sign-in when redirect points to /login', async () => {
+    const user = userEvent.setup()
+    const authenticatedUser = {
+      id: 'user-1',
+      name: 'Demo User',
+      email: 'demo@example.com',
+      image: null,
+    }
+    let currentSession: { user: typeof authenticatedUser } | null = null
+
+    getServerSessionMock.mockImplementation(async () => currentSession)
+    signInUsernameMock.mockImplementation(async () => {
+      currentSession = { user: authenticatedUser }
+      return { data: { user: authenticatedUser }, error: null }
+    })
+
+    const router = createTestRouter('/login?redirect=%2Flogin')
+    render(<RouterProvider router={router} />)
+
+    await user.type(await screen.findByLabelText('账号'), 'demo')
+    await user.type(screen.getByLabelText('密码'), 'Password123!')
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/')
+    })
+    expect(
+      await screen.findByRole('heading', { name: '概览' }),
+    ).toBeInTheDocument()
+  })
+
   it.each([
     'https://evil.com',
     '//evil.com',

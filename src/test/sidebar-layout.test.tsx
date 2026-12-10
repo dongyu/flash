@@ -14,6 +14,7 @@ import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
 import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
 import { Route as AccountSettingsFileRoute } from '#/routes/_authenticated/settings/account'
 import { Route as LoginFileRoute } from '#/routes/login'
+import { buildBreadcrumbTrail } from '#/lib/breadcrumbs'
 
 const {
   getServerSessionMock,
@@ -321,10 +322,148 @@ describe('authenticated sidebar-07 layout', () => {
     await waitFor(() => {
       expect(signOutMock).toHaveBeenCalledTimes(1)
       expect(router.state.location.pathname).toBe('/login')
+      expect(router.state.location.search).toEqual({})
     })
     expect(
       await screen.findByRole('heading', { name: '登录 Flash' }),
     ).toBeInTheDocument()
+  })
+
+  it('does not redirect to /login and surfaces an error when signOut fails or rejects, and guards concurrent clicks', async () => {
+    const user = userEvent.setup()
+    signOutMock
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: 'Failed to sign out' },
+      })
+      .mockRejectedValueOnce(new Error('Network error'))
+
+    const router = createSidebarTestRouter('/')
+    const { container } = render(<RouterProvider router={router} />)
+
+    const footer = await waitFor(() => {
+      const el = container.querySelector('[data-slot="sidebar-footer"]')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    await user.click(within(footer).getByRole('button'))
+    await user.click(await screen.findByRole('menuitem', { name: '退出登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '退出登录失败，请稍后重试',
+    )
+    expect(router.state.location.pathname).toBe('/')
+
+    await user.click(within(footer).getByRole('button'))
+    await user.click(await screen.findByRole('menuitem', { name: '退出登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '退出登录失败，请稍后重试',
+    )
+    expect(router.state.location.pathname).toBe('/')
+
+    let resolveSignOut: (value: { data: null; error: null }) => void
+    signOutMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSignOut = resolve
+        }),
+    )
+
+    await user.click(within(footer).getByRole('button'))
+    const pendingSignOutItem = await screen.findByRole('menuitem', {
+      name: '退出登录',
+    })
+    await user.click(pendingSignOutItem)
+    expect(signOutMock).toHaveBeenCalledTimes(3)
+
+    await user.click(within(footer).getByRole('button'))
+    const disabledSignOutItem = await screen.findByRole('menuitem', {
+      name: '退出登录',
+    })
+    expect(disabledSignOutItem).toHaveAttribute('aria-disabled', 'true')
+    await user.click(disabledSignOutItem)
+    expect(signOutMock).toHaveBeenCalledTimes(3)
+
+    resolveSignOut!({ data: null, error: null })
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login')
+    })
+  })
+
+  it('closes mobile drawer sheet after clicking navigation links in NavMain, AppSidebar brand, and NavUser', async () => {
+    setupViewport(375)
+    const user = userEvent.setup()
+    const router = createSidebarTestRouter('/')
+    render(<RouterProvider router={router} />)
+
+    const trigger = await screen.findByRole('button', {
+      name: 'Toggle Sidebar',
+    })
+    await user.click(trigger)
+
+    const mobileSidebar = await waitFor(() => {
+      const el = document.querySelector(
+        '[data-slot="sidebar"][data-mobile="true"]',
+      )
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    await user.click(
+      within(mobileSidebar).getByRole('button', { name: '设置' }),
+    )
+    await user.click(within(mobileSidebar).getByRole('link', { name: '账户' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/settings/account')
+      expect(
+        document.querySelector('[data-slot="sidebar"][data-mobile="true"]'),
+      ).not.toBeInTheDocument()
+    })
+
+    await user.click(trigger)
+    const reopenedForBrand = await waitFor(() => {
+      const el = document.querySelector(
+        '[data-slot="sidebar"][data-mobile="true"]',
+      )
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    await user.click(
+      within(reopenedForBrand).getByRole('link', { name: 'Flash' }),
+    )
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/')
+      expect(
+        document.querySelector('[data-slot="sidebar"][data-mobile="true"]'),
+      ).not.toBeInTheDocument()
+    })
+
+    await user.click(trigger)
+    const reopenedForNavUser = await waitFor(() => {
+      const el = document.querySelector(
+        '[data-slot="sidebar"][data-mobile="true"]',
+      )
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    const mobileFooter = reopenedForNavUser.querySelector(
+      '[data-slot="sidebar-footer"]',
+    ) as HTMLElement
+    await user.click(within(mobileFooter).getByRole('button'))
+    await user.click(await screen.findByRole('menuitem', { name: '账户' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/settings/account')
+      expect(
+        document.querySelector('[data-slot="sidebar"][data-mobile="true"]'),
+      ).not.toBeInTheDocument()
+    })
   })
 
   it('protects /settings/account behind _authenticated and renders account settings placeholder when signed in', async () => {
@@ -520,5 +659,22 @@ describe('authenticated sidebar-07 layout', () => {
     )
     expect(within(breadcrumb).queryByText('设置')).not.toBeInTheDocument()
     expect(within(breadcrumb).queryByText('账户')).not.toBeInTheDocument()
+  })
+
+  it('does not implicitly generate links for string breadcrumbs on non-leaf routes', () => {
+    const trail = buildBreadcrumbTrail([
+      { staticData: { breadcrumb: '设置' } },
+      {
+        staticData: {
+          breadcrumb: [{ label: '安全', to: '/' }, { label: '账户' }],
+        },
+      },
+    ])
+
+    expect(trail).toEqual([
+      { label: '设置' },
+      { label: '安全', to: '/' },
+      { label: '账户' },
+    ])
   })
 })
