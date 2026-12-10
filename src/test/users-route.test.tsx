@@ -23,7 +23,7 @@ import {
   Route as UsersManagementFileRoute,
   ensureUsersManageAccess,
   loadUsersRouteData,
-} from '#/routes/_authenticated/settings/users'
+} from '#/routes/_authenticated/users'
 import { Route as LoginFileRoute } from '#/routes/login'
 
 const {
@@ -83,7 +83,7 @@ const originalMatchMedia = window.matchMedia
 const originalImage = window.Image
 const originalFetch = globalThis.fetch
 
-function createUsersTestRouter(initialEntry = '/settings/users') {
+function createUsersTestRouter(initialEntry = '/users') {
   const rootRoute = createRootRoute({
     component: () => <Outlet />,
   })
@@ -112,7 +112,7 @@ function createUsersTestRouter(initialEntry = '/settings/users') {
 
   const usersRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
-    path: '/settings/users',
+    path: '/users',
     staticData: UsersManagementFileRoute.options.staticData,
     beforeLoad: ({ context }) => {
       ensureUsersManageAccess(context.user)
@@ -280,14 +280,14 @@ afterEach(() => {
 describe('/settings/users route and user table', () => {
   it('redirects unauthenticated visitors to /login without loading users', async () => {
     getServerSessionMock.mockResolvedValue(null)
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login')
     })
     expect(router.state.location.search).toEqual({
-      redirect: '/settings/users',
+      redirect: '/users',
     })
     expect(listUsersFnMock).not.toHaveBeenCalled()
     expect(listAvailableRolesFnMock).not.toHaveBeenCalled()
@@ -295,7 +295,7 @@ describe('/settings/users route and user table', () => {
 
   it('blocks non-admin users from accessing /settings/users by redirecting safely to /', async () => {
     getServerSessionMock.mockResolvedValue({ user: memberSessionUser })
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     expect(
@@ -310,7 +310,7 @@ describe('/settings/users route and user table', () => {
   })
 
   it('renders user rows with avatar/initials, username, name, phone fallback, role badge, status badge, and createdAt', async () => {
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     expect(
@@ -387,7 +387,7 @@ describe('/settings/users route and user table', () => {
         makeUsersResponse(sampleUsers, { total: 15, page: 1, totalPages: 2 }),
       )
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await screen.findByRole('table')
@@ -485,7 +485,7 @@ describe('/settings/users route and user table', () => {
       .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
       .mockRejectedValueOnce(new Error('Network error'))
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await screen.findByRole('table')
@@ -526,7 +526,7 @@ describe('/settings/users route and user table', () => {
       ),
     )
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await screen.findByRole('table')
@@ -600,7 +600,7 @@ describe('/settings/users route and user table', () => {
     const user = userEvent.setup()
     createUserFnMock.mockRejectedValue(new Error('该账号已存在'))
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await screen.findByRole('table')
@@ -631,7 +631,7 @@ describe('/settings/users route and user table', () => {
       .mockResolvedValueOnce(makeUsersResponse([updatedDemo, sampleUsers[1]]))
     updateUserFnMock.mockResolvedValue(updatedDemo)
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
@@ -692,7 +692,7 @@ describe('/settings/users route and user table', () => {
       new Error('系统至少需要保留一名活跃管理员'),
     )
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
@@ -717,7 +717,7 @@ describe('/settings/users route and user table', () => {
       .mockRejectedValueOnce(new Error('密码重置服务暂不可用'))
       .mockResolvedValueOnce({ reset: true })
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
@@ -785,7 +785,7 @@ describe('/settings/users route and user table', () => {
       .mockRejectedValueOnce(new Error('系统至少需要保留一名活跃管理员'))
       .mockResolvedValueOnce(enabledBob)
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
@@ -862,7 +862,7 @@ describe('/settings/users route and user table', () => {
       .mockRejectedValueOnce(new Error('不能删除当前登录的本人账号'))
       .mockResolvedValueOnce({ id: 'u-2', deleted: true })
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
@@ -936,7 +936,7 @@ describe('/settings/users route and user table', () => {
       )
     deleteUserFnMock.mockResolvedValueOnce({ id: 'u-2', deleted: true })
 
-    const router = createUsersTestRouter('/settings/users')
+    const router = createUsersTestRouter('/users')
     render(<RouterProvider router={router} />)
 
     await screen.findByRole('table')

@@ -17,7 +17,7 @@ import {
   Route as UsersManagementFileRoute,
   ensureUsersManageAccess,
   loadUsersRouteData,
-} from '#/routes/_authenticated/settings/users'
+} from '#/routes/_authenticated/users'
 import { Route as LoginFileRoute } from '#/routes/login'
 import { buildBreadcrumbTrail } from '#/lib/breadcrumbs'
 import { ALL_PERMISSIONS, PERMISSIONS } from '#/lib/permissions'
@@ -127,7 +127,7 @@ function createSidebarTestRouter(initialEntry = '/') {
 
   const usersRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
-    path: '/settings/users',
+    path: '/users',
     staticData: UsersManagementFileRoute.options.staticData,
     beforeLoad: ({ context }) => {
       ensureUsersManageAccess(context.user)
@@ -460,6 +460,7 @@ describe('authenticated sidebar-07 layout', () => {
 
   it('closes mobile drawer sheet after clicking navigation links in NavMain, AppSidebar brand, and NavUser', async () => {
     setupViewport(375)
+    getServerSessionMock.mockResolvedValue({ user: adminAuthenticatedUser })
     const user = userEvent.setup()
     const router = createSidebarTestRouter('/')
     render(<RouterProvider router={router} />)
@@ -478,12 +479,11 @@ describe('authenticated sidebar-07 layout', () => {
     })
 
     await user.click(
-      within(mobileSidebar).getByRole('button', { name: '设置' }),
+      within(mobileSidebar).getByRole('link', { name: '用户管理' }),
     )
-    await user.click(within(mobileSidebar).getByRole('link', { name: '账户' }))
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/settings/account')
+      expect(router.state.location.pathname).toBe('/users')
       expect(
         document.querySelector('[data-slot="sidebar"][data-mobile="true"]'),
       ).not.toBeInTheDocument()
@@ -532,7 +532,7 @@ describe('authenticated sidebar-07 layout', () => {
     })
   })
 
-  it('protects /settings/account behind _authenticated and renders account settings placeholder when signed in', async () => {
+  it('protects /settings/account behind _authenticated and renders account settings when signed in', async () => {
     getServerSessionMock.mockResolvedValue(null)
     const unauthRouter = createSidebarTestRouter('/settings/account')
     const { unmount } = render(<RouterProvider router={unauthRouter} />)
@@ -555,7 +555,7 @@ describe('authenticated sidebar-07 layout', () => {
     expect(authRouter.state.location.pathname).toBe('/settings/account')
   })
 
-  it('navigates between 概览 and 设置 -> 账户 via NavMain links and updates active/expanded state', async () => {
+  it('omits 设置 menu from NavMain and navigates to /settings/account via NavUser menu', async () => {
     const user = userEvent.setup()
     const router = createSidebarTestRouter('/')
     const { container } = render(<RouterProvider router={router} />)
@@ -571,111 +571,24 @@ describe('authenticated sidebar-07 layout', () => {
     })
     expect(overviewLink).toHaveAttribute('href', '/')
     expect(overviewLink).toHaveAttribute('data-active')
-
-    const settingsTrigger = within(sidebarContent).getByRole('button', {
-      name: '设置',
-    })
-    expect(settingsTrigger).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(sidebarContent).queryByRole('button', { name: '设置' }),
+    ).not.toBeInTheDocument()
     expect(
       within(sidebarContent).queryByRole('link', { name: '账户' }),
     ).not.toBeInTheDocument()
 
-    await user.click(settingsTrigger)
-    expect(settingsTrigger).toHaveAttribute('aria-expanded', 'true')
-
-    const accountLink = within(sidebarContent).getByRole('link', {
-      name: '账户',
-    })
-    expect(accountLink).toHaveAttribute('href', '/settings/account')
-    expect(accountLink).not.toHaveAttribute('data-active')
-
-    await user.click(accountLink)
-
-    expect(
-      await screen.findByRole('heading', { name: '账户设置' }),
-    ).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/settings/account')
-    expect(
-      within(sidebarContent).getByRole('link', { name: '账户' }),
-    ).toHaveAttribute('data-active')
-    expect(overviewLink).not.toHaveAttribute('data-active')
-  })
-
-  it('auto-expands 设置 group and highlights 账户 when visiting /settings/account directly', async () => {
-    const user = userEvent.setup()
-    const router = createSidebarTestRouter('/settings/account')
-    const { container } = render(<RouterProvider router={router} />)
-
-    expect(
-      await screen.findByRole('heading', { name: '账户设置' }),
-    ).toBeInTheDocument()
-
-    const sidebarContent = container.querySelector(
-      '[data-slot="sidebar-content"]',
+    const footer = container.querySelector(
+      '[data-slot="sidebar-footer"]',
     ) as HTMLElement
-
-    const settingsTrigger = within(sidebarContent).getByRole('button', {
-      name: '设置',
-    })
-    expect(settingsTrigger).toHaveAttribute('aria-expanded', 'true')
-    expect(settingsTrigger).toHaveAttribute('data-active')
-
-    const accountLink = within(sidebarContent).getByRole('link', {
-      name: '账户',
-    })
-    expect(accountLink).toHaveAttribute('data-active')
-
-    const overviewLink = within(sidebarContent).getByRole('link', {
-      name: '概览',
-    })
-    expect(overviewLink).not.toHaveAttribute('data-active')
-
-    await user.click(overviewLink)
-
-    expect(
-      await screen.findByRole('heading', { name: '概览' }),
-    ).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/')
-    expect(overviewLink).toHaveAttribute('data-active')
-    expect(
-      within(sidebarContent).queryByRole('link', { name: '账户' }),
-    ).not.toHaveAttribute('data-active')
-  })
-
-  it('navigates to /settings/account when clicking 账户 in NavUser menu and auto-expands 设置 group', async () => {
-    const user = userEvent.setup()
-    const router = createSidebarTestRouter('/')
-    const { container } = render(<RouterProvider router={router} />)
-
-    const footer = await waitFor(() => {
-      const el = container.querySelector('[data-slot="sidebar-footer"]')
-      expect(el).toBeInTheDocument()
-      return el as HTMLElement
-    })
-
-    const sidebarContent = container.querySelector(
-      '[data-slot="sidebar-content"]',
-    ) as HTMLElement
-    expect(
-      within(sidebarContent).getByRole('button', { name: '设置' }),
-    ).toHaveAttribute('aria-expanded', 'false')
-
     await user.click(within(footer).getByRole('button'))
-    const accountMenuItem = await screen.findByRole('menuitem', {
-      name: '账户',
-    })
-    await user.click(accountMenuItem)
+    await user.click(await screen.findByRole('menuitem', { name: '账户' }))
 
     expect(
       await screen.findByRole('heading', { name: '账户设置' }),
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/account')
-    expect(
-      within(sidebarContent).getByRole('button', { name: '设置' }),
-    ).toHaveAttribute('aria-expanded', 'true')
-    expect(
-      within(sidebarContent).getByRole('link', { name: '账户' }),
-    ).toHaveAttribute('data-active')
+    expect(overviewLink).not.toHaveAttribute('data-active')
   })
 
   it('renders route-driven Chinese breadcrumbs in header without dead links for non-routable parent groups', async () => {
@@ -692,13 +605,11 @@ describe('authenticated sidebar-07 layout', () => {
     )
     expect(breadcrumb.querySelectorAll('a')).toHaveLength(0)
 
-    const sidebarContent = container.querySelector(
-      '[data-slot="sidebar-content"]',
+    const footer = container.querySelector(
+      '[data-slot="sidebar-footer"]',
     ) as HTMLElement
-    await user.click(
-      within(sidebarContent).getByRole('button', { name: '设置' }),
-    )
-    await user.click(within(sidebarContent).getByRole('link', { name: '账户' }))
+    await user.click(within(footer).getByRole('button'))
+    await user.click(await screen.findByRole('menuitem', { name: '账户' }))
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/account')
@@ -714,6 +625,9 @@ describe('authenticated sidebar-07 layout', () => {
     )
     expect(breadcrumb.querySelectorAll('a')).toHaveLength(0)
 
+    const sidebarContent = container.querySelector(
+      '[data-slot="sidebar-content"]',
+    ) as HTMLElement
     await user.click(within(sidebarContent).getByRole('link', { name: '概览' }))
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/')
@@ -727,7 +641,7 @@ describe('authenticated sidebar-07 layout', () => {
     expect(within(breadcrumb).queryByText('账户')).not.toBeInTheDocument()
   })
 
-  it('hides 用户管理 from non-admin users and allows admin users to navigate to /settings/users with 设置 / 用户管理 breadcrumb', async () => {
+  it('hides 用户管理 from non-admin users and allows admin users to navigate to standalone /users menu with 用户管理 breadcrumb', async () => {
     const user = userEvent.setup()
     const nonAdminRouter = createSidebarTestRouter('/')
     const nonAdminView = render(<RouterProvider router={nonAdminRouter} />)
@@ -740,12 +654,9 @@ describe('authenticated sidebar-07 layout', () => {
       return el as HTMLElement
     })
 
-    await user.click(
-      within(nonAdminSidebar).getByRole('button', { name: '设置' }),
-    )
     expect(
-      within(nonAdminSidebar).getByRole('link', { name: '账户' }),
-    ).toBeInTheDocument()
+      within(nonAdminSidebar).queryByRole('button', { name: '设置' }),
+    ).not.toBeInTheDocument()
     expect(
       within(nonAdminSidebar).queryByRole('link', { name: '用户管理' }),
     ).not.toBeInTheDocument()
@@ -764,21 +675,23 @@ describe('authenticated sidebar-07 layout', () => {
       return el as HTMLElement
     })
 
-    await user.click(within(adminSidebar).getByRole('button', { name: '设置' }))
+    expect(
+      within(adminSidebar).queryByRole('button', { name: '设置' }),
+    ).not.toBeInTheDocument()
     const usersLink = within(adminSidebar).getByRole('link', {
       name: '用户管理',
     })
-    expect(usersLink).toHaveAttribute('href', '/settings/users')
+    expect(usersLink).toHaveAttribute('href', '/users')
 
     await user.click(usersLink)
 
     expect(
       await screen.findByRole('heading', { name: '用户管理' }),
     ).toBeInTheDocument()
-    expect(adminRouter.state.location.pathname).toBe('/settings/users')
+    expect(adminRouter.state.location.pathname).toBe('/users')
 
     const breadcrumb = screen.getByRole('navigation', { name: 'breadcrumb' })
-    expect(within(breadcrumb).getByText('设置')).toBeInTheDocument()
+    expect(within(breadcrumb).queryByText('设置')).not.toBeInTheDocument()
     expect(within(breadcrumb).getByText('用户管理')).toHaveAttribute(
       'aria-current',
       'page',

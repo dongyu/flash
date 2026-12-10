@@ -68,9 +68,9 @@ export async function loadUsersRouteData() {
   return { initialUsers, roles }
 }
 
-export const Route = createFileRoute('/_authenticated/settings/users')({
+export const Route = createFileRoute('/_authenticated/users')({
   staticData: {
-    breadcrumb: [{ label: '设置' }, { label: '用户管理' }],
+    breadcrumb: '用户管理',
   },
   beforeLoad: ({ context }) => {
     ensureUsersManageAccess(context.user)

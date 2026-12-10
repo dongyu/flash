@@ -1,9 +1,9 @@
 import type { ComponentProps } from 'react'
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { LayoutDashboard, Settings, Zap } from 'lucide-react'
+import { LayoutDashboard, Users, Zap } from 'lucide-react'
 
 import { NavMain } from '#/components/nav-main'
-import type { NavMainItem, NavMainSubItem } from '#/components/nav-main'
+import type { NavMainItem } from '#/components/nav-main'
 import { NavUser } from '#/components/nav-user'
 import {
   Sidebar,
@@ -23,33 +23,21 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
   const { setOpenMobile } = useSidebar()
   const canManageUsers = hasPermission(user, PERMISSIONS.USER_MANAGE)
 
-  const settingsItems: Array<NavMainSubItem> = [
-    {
-      title: '账户',
-      url: '/settings/account',
-    },
-    ...(canManageUsers
-      ? [
-          {
-            title: '用户管理',
-            url: '/settings/users' as const,
-          },
-        ]
-      : []),
-  ]
-
   const navMainItems: Array<NavMainItem> = [
     {
       title: '概览',
       url: '/',
       icon: <LayoutDashboard />,
     },
-    {
-      title: '设置',
-      activePrefix: '/settings',
-      icon: <Settings />,
-      items: settingsItems,
-    },
+    ...(canManageUsers
+      ? [
+          {
+            title: '用户管理',
+            url: '/users' as const,
+            icon: <Users />,
+          },
+        ]
+      : []),
   ]
 
   return (
