@@ -1026,4 +1026,39 @@ describe('/settings/users route and user table', () => {
       })
     })
   })
+
+  it('toggles column visibility from the view options menu', async () => {
+    const user = userEvent.setup()
+    const router = createUsersTestRouter('/users')
+    render(<RouterProvider router={router} />)
+
+    await screen.findByRole('table')
+    expect(
+      screen.getByRole('columnheader', { name: '手机' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('13800138000')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '列设置' }))
+    const phoneMenuItem = await screen.findByRole('menuitemcheckbox', {
+      name: '手机',
+    })
+    await user.click(phoneMenuItem)
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('columnheader', { name: '手机' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(screen.queryByText('13800138000')).not.toBeInTheDocument()
+
+    await user.click(
+      await screen.findByRole('menuitemcheckbox', { name: '手机' }),
+    )
+    await waitFor(() => {
+      expect(
+        screen.getByRole('columnheader', { name: '手机' }),
+      ).toBeInTheDocument()
+    })
+    expect(screen.getByText('13800138000')).toBeInTheDocument()
+  })
 })

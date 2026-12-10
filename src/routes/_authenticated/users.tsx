@@ -1,14 +1,26 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { useMemo, useState } from 'react'
 import {
   createFileRoute,
   redirect,
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
-import { PlusIcon, SearchIcon, UsersIcon } from 'lucide-react'
+import { PlusIcon, UsersIcon } from 'lucide-react'
 
+import {
+  DataTable,
+  DataTableContent,
+  DataTableEmpty,
+  DataTableFilterForm,
+  DataTablePagination,
+  DataTableSearchField,
+  DataTableSelectFilter,
+  DataTableToolbar,
+  DataTableViewOptions,
+  createDataTableColumnHelper,
+  useDataTable,
+  useDataTableRouterSearch,
+} from '#/components/data-table'
 import { CreateUserDialog, EditUserDialog } from '#/components/user-form-dialog'
 import {
   DeleteUserDialog,
@@ -18,35 +30,6 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '#/components/ui/empty'
-import { FieldError } from '#/components/ui/field'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '#/components/ui/input-group'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '#/components/ui/table'
 import { PERMISSIONS, hasPermission } from '#/lib/permissions'
 import type { PermissionSubject } from '#/lib/permissions'
 import { listAvailableRolesFn, listUsersFn } from '#/lib/user-management'
@@ -147,9 +130,11 @@ function formatCreatedAt(value: string): string {
   return createdAtFormatter.format(date)
 }
 
+const columnHelper = createDataTableColumnHelper<UserListItem>()
+
 function UsersManagementPage() {
   const { user } = Route.useRouteContext()
-  const { initialUsers, roles, loadError: loaderError } = Route.useLoaderData()
+  const { initialUsers, roles, loadError } = Route.useLoaderData()
   const searchParams = Route.useSearch()
   const navigate = Route.useNavigate()
   const router = useRouter()
@@ -157,13 +142,6 @@ function UsersManagementPage() {
     select: (state) => state.isLoading,
   })
 
-  const activeSearch = searchParams.search ?? ''
-  const activeRoleId = searchParams.roleId ?? 'all'
-  const activePage = searchParams.page ?? 1
-
-  const [usersResult, setUsersResult] = useState<ListUsersResult>(initialUsers)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(loaderError)
   const [togglingUser, setTogglingUser] = useState<UserListItem | null>(null)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<UserListItem | null>(null)
@@ -171,31 +149,161 @@ function UsersManagementPage() {
     useState<UserListItem | null>(null)
   const [deletingUser, setDeletingUser] = useState<UserListItem | null>(null)
 
-  const filterForm = useForm<UsersFilterFormValues>({
-    resolver: zodResolver(usersFilterFormSchema),
-    mode: 'onSubmit',
-    reValidateMode: 'onChange',
-    defaultValues: {
-      search: activeSearch,
-      roleId: activeRoleId,
-    },
+  const {
+    isRefreshing,
+    navigateOrRefresh,
+    applyFilters,
+    setPage,
+    resetFilters,
+  } = useDataTableRouterSearch<UsersSearchParams>({
+    search: searchParams,
+    navigate,
+    router,
+    parse: parseUsersSearch,
   })
 
-  useEffect(() => {
-    if (loaderError) {
-      setLoadError(loaderError)
-      return
-    }
-    setLoadError(null)
-    setUsersResult(initialUsers)
-  }, [initialUsers, loaderError])
+  const activeSearch = searchParams.search ?? ''
+  const activeRoleId = searchParams.roleId ?? 'all'
+  const activePage = searchParams.page ?? 1
+  const hasActiveFilters = Boolean(activeSearch) || activeRoleId !== 'all'
+  const isLoading = isRouterLoading || isRefreshing
 
-  useEffect(() => {
-    filterForm.reset({
-      search: activeSearch,
-      roleId: activeRoleId,
-    })
-  }, [activeSearch, activeRoleId, filterForm])
+  const roleSelectItems = useMemo(
+    () => [
+      { value: 'all', label: '全部角色' },
+      ...roles.map((role) => ({
+        value: role.id,
+        label: role.name,
+      })),
+    ],
+    [roles],
+  )
+
+  const columns = useMemo(
+    () => [
+      columnHelper.display({
+        id: 'avatar',
+        header: '头像',
+        meta: { label: '头像' },
+        cell: ({ row }) => {
+          const item = row.original
+          return (
+            <Avatar size="sm">
+              <AvatarImage src={item.image ?? undefined} alt={item.name} />
+              <AvatarFallback>
+                {getUserInitials(item.name, item.username)}
+              </AvatarFallback>
+            </Avatar>
+          )
+        },
+      }),
+      columnHelper.accessor('username', {
+        header: '账号',
+        meta: { label: '账号', cellClassName: 'font-medium' },
+        cell: ({ getValue }) => getValue() ?? '—',
+      }),
+      columnHelper.accessor('name', {
+        header: '昵称',
+        meta: { label: '昵称' },
+      }),
+      columnHelper.accessor('phone', {
+        header: '手机',
+        meta: { label: '手机', cellClassName: 'text-muted-foreground' },
+        cell: ({ getValue }) => getValue() ?? '—',
+      }),
+      columnHelper.accessor((row) => row.role?.name ?? '未分配', {
+        id: 'role',
+        header: '角色',
+        meta: { label: '角色' },
+        cell: ({ row }) => {
+          const item = row.original
+          return (
+            <Badge
+              variant={item.role?.code === 'admin' ? 'default' : 'secondary'}
+            >
+              {item.role?.name ?? '未分配'}
+            </Badge>
+          )
+        },
+      }),
+      columnHelper.accessor('status', {
+        header: '状态',
+        meta: { label: '状态' },
+        cell: ({ getValue }) => {
+          const status = getValue()
+          return (
+            <Badge variant={status === 'active' ? 'outline' : 'destructive'}>
+              {status === 'active' ? '正常' : '已禁用'}
+            </Badge>
+          )
+        },
+      }),
+      columnHelper.accessor('createdAt', {
+        header: '创建时间',
+        meta: { label: '创建时间', cellClassName: 'text-muted-foreground' },
+        cell: ({ getValue }) => formatCreatedAt(getValue()),
+      }),
+      columnHelper.display({
+        id: 'actions',
+        header: '操作',
+        enableHiding: false,
+        meta: { label: '操作', align: 'right' },
+        cell: ({ row }) => {
+          const item = row.original
+          return (
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditingUser(item)}
+              >
+                编辑
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setResetPasswordUser(item)}
+              >
+                重置密码
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setTogglingUser(item)}
+              >
+                {item.status === 'active' ? '禁用' : '启用'}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => setDeletingUser(item)}
+              >
+                删除
+              </Button>
+            </div>
+          )
+        },
+      }),
+    ],
+    [],
+  )
+
+  const table = useDataTable({
+    data: initialUsers.items,
+    columns,
+    getRowId: (row) => row.id,
+    manualPagination: true,
+    page: initialUsers.page,
+    pageSize: initialUsers.pageSize,
+    total: initialUsers.total,
+    onPageChange: (nextPage) => {
+      void setPage(nextPage)
+    },
+  })
 
   if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
     return (
@@ -206,83 +314,6 @@ function UsersManagementPage() {
       </div>
     )
   }
-
-  const isLoading = isRouterLoading || isRefreshing
-  const { errors: filterErrors } = filterForm.formState
-
-  const roleSelectItems = [
-    { value: 'all', label: '全部角色' },
-    ...roles.map((role) => ({
-      value: role.id,
-      label: role.name,
-    })),
-  ]
-
-  async function navigateOrRefresh(next: {
-    search?: string
-    roleId?: string
-    page?: number
-  }) {
-    const nextQuery = parseUsersSearch({
-      search: next.search,
-      roleId: next.roleId,
-      page: next.page,
-    })
-    const isSameQuery =
-      nextQuery.search === searchParams.search &&
-      nextQuery.roleId === searchParams.roleId &&
-      nextQuery.page === searchParams.page
-
-    if (isSameQuery) {
-      setIsRefreshing(true)
-      try {
-        await router.invalidate()
-      } finally {
-        setIsRefreshing(false)
-      }
-      return
-    }
-
-    await navigate({
-      search: nextQuery,
-    })
-  }
-
-  async function onSearchSubmit(values: UsersFilterFormValues) {
-    await navigateOrRefresh({
-      search: values.search,
-      roleId: values.roleId,
-      page: 1,
-    })
-  }
-
-  function handleRoleChange(nextRoleId: string) {
-    void navigateOrRefresh({
-      search: filterForm.getValues('search'),
-      roleId: nextRoleId,
-      page: 1,
-    })
-  }
-
-  function handleResetFilters() {
-    filterForm.reset({ search: '', roleId: 'all' })
-    void navigateOrRefresh({
-      search: undefined,
-      roleId: 'all',
-      page: 1,
-    })
-  }
-
-  function handlePageChange(nextPage: number) {
-    void navigateOrRefresh({
-      search: activeSearch,
-      roleId: activeRoleId,
-      page: nextPage,
-    })
-  }
-
-  const hasActiveFilters = Boolean(activeSearch) || activeRoleId !== 'all'
-  const totalPages = Math.max(1, usersResult.totalPages)
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
@@ -299,250 +330,67 @@ function UsersManagementPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <form
-            noValidate
-            onSubmit={filterForm.handleSubmit(onSearchSubmit)}
-            className="flex flex-1 flex-wrap items-center gap-2"
+      <DataTable
+        table={table}
+        isLoading={isLoading}
+        error={loadError}
+        onRetry={() => void navigateOrRefresh(searchParams)}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={() => void resetFilters()}
+      >
+        <DataTableToolbar>
+          <DataTableFilterForm<UsersFilterFormValues>
+            schema={usersFilterFormSchema}
+            defaultValues={{ search: '', roleId: 'all' }}
+            values={{ search: activeSearch, roleId: activeRoleId }}
+            onSubmit={(values) =>
+              applyFilters({
+                search: values.search,
+                roleId: values.roleId,
+              })
+            }
+            actions={<DataTableViewOptions />}
           >
-            <Controller
-              control={filterForm.control}
+            <DataTableSearchField<UsersFilterFormValues>
               name="search"
-              render={({ field, fieldState }) => (
-                <InputGroup className="w-full sm:max-w-xs">
-                  <InputGroupAddon>
-                    <SearchIcon />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    placeholder="搜索账号、昵称或手机号"
-                    aria-label="搜索用户"
-                    aria-invalid={!!fieldState.error}
-                    aria-describedby={
-                      fieldState.error ? 'users-search-error' : undefined
-                    }
-                    {...field}
-                  />
-                </InputGroup>
-              )}
+              placeholder="搜索账号、昵称或手机号"
+              ariaLabel="搜索用户"
             />
-            <Button type="submit" variant="outline" disabled={isLoading}>
-              搜索
-            </Button>
-            <Controller
-              control={filterForm.control}
+            <DataTableSelectFilter<UsersFilterFormValues>
               name="roleId"
-              render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={(nextValue) => {
-                    const nextRoleId = nextValue ?? 'all'
-                    field.onChange(nextRoleId)
-                    handleRoleChange(nextRoleId)
-                  }}
-                  items={roleSelectItems}
-                >
-                  <SelectTrigger aria-label="角色筛选" className="w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部角色</SelectItem>
-                    {roles.map((role) => (
-                      <SelectItem key={role.id} value={role.id}>
-                        {role.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              items={roleSelectItems}
+              ariaLabel="角色筛选"
+              defaultValue="all"
             />
-            {hasActiveFilters ? (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={isLoading}
-                onClick={handleResetFilters}
-              >
-                重置
-              </Button>
-            ) : null}
-          </form>
-          <FieldError id="users-search-error" errors={[filterErrors.search]} />
-        </div>
+          </DataTableFilterForm>
+        </DataTableToolbar>
 
-        {loadError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {loadError}
-          </p>
-        ) : null}
-
-        {usersResult.items.length === 0 ? (
-          <Empty className="py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <UsersIcon />
-              </EmptyMedia>
-              <EmptyTitle>
-                {hasActiveFilters ? '未找到匹配的用户' : '暂无用户数据'}
-              </EmptyTitle>
-              <EmptyDescription>
-                {hasActiveFilters
+        <DataTableContent
+          empty={
+            <DataTableEmpty
+              className="py-12"
+              icon={<UsersIcon />}
+              title={hasActiveFilters ? '未找到匹配的用户' : '暂无用户数据'}
+              description={
+                hasActiveFilters
                   ? '请尝试调整搜索关键词或角色筛选条件'
-                  : '系统中暂无可展示的用户记录'}
-              </EmptyDescription>
-            </EmptyHeader>
-            {hasActiveFilters ? (
-              <EmptyContent>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleResetFilters}
-                >
-                  重置筛选
-                </Button>
-              </EmptyContent>
-            ) : null}
-          </Empty>
-        ) : (
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>头像</TableHead>
-                  <TableHead>账号</TableHead>
-                  <TableHead>昵称</TableHead>
-                  <TableHead>手机</TableHead>
-                  <TableHead>角色</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>创建时间</TableHead>
-                  <TableHead className="text-right">操作</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {usersResult.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <Avatar size="sm">
-                        <AvatarImage
-                          src={item.image ?? undefined}
-                          alt={item.name}
-                        />
-                        <AvatarFallback>
-                          {getUserInitials(item.name, item.username)}
-                        </AvatarFallback>
-                      </Avatar>
-                    </TableCell>
-                    <TableCell className="font-medium">
-                      {item.username ?? '—'}
-                    </TableCell>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {item.phone ?? '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          item.role?.code === 'admin' ? 'default' : 'secondary'
-                        }
-                      >
-                        {item.role?.name ?? '未分配'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          item.status === 'active' ? 'outline' : 'destructive'
-                        }
-                      >
-                        {item.status === 'active' ? '正常' : '已禁用'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {formatCreatedAt(item.createdAt)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingUser(item)}
-                        >
-                          编辑
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setResetPasswordUser(item)}
-                        >
-                          重置密码
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setTogglingUser(item)}
-                        >
-                          {item.status === 'active' ? '禁用' : '启用'}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => setDeletingUser(item)}
-                        >
-                          删除
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                  : '系统中暂无可展示的用户记录'
+              }
+            />
+          }
+        />
 
-            <div className="flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
-              <p className="text-sm text-muted-foreground">
-                第 {usersResult.page} / {totalPages} 页，共 {usersResult.total}{' '}
-                条
-              </p>
-              <nav aria-label="pagination" className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isLoading || usersResult.page <= 1}
-                  onClick={() => handlePageChange(usersResult.page - 1)}
-                >
-                  上一页
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={
-                    isLoading || usersResult.page >= usersResult.totalPages
-                  }
-                  onClick={() => handlePageChange(usersResult.page + 1)}
-                >
-                  下一页
-                </Button>
-              </nav>
-            </div>
-          </>
-        )}
-      </div>
+        {initialUsers.items.length > 0 ? <DataTablePagination /> : null}
+      </DataTable>
 
       <CreateUserDialog
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
         roles={roles}
         onSuccess={() =>
-          navigateOrRefresh({
+          applyFilters({
             search: activeSearch,
             roleId: activeRoleId,
-            page: 1,
           })
         }
       />
@@ -556,13 +404,7 @@ function UsersManagementPage() {
           }
         }}
         roles={roles}
-        onSuccess={() =>
-          navigateOrRefresh({
-            search: activeSearch,
-            roleId: activeRoleId,
-            page: activePage,
-          })
-        }
+        onSuccess={() => navigateOrRefresh(searchParams)}
       />
 
       <ResetPasswordDialog
@@ -573,13 +415,7 @@ function UsersManagementPage() {
             setResetPasswordUser(null)
           }
         }}
-        onSuccess={() =>
-          navigateOrRefresh({
-            search: activeSearch,
-            roleId: activeRoleId,
-            page: activePage,
-          })
-        }
+        onSuccess={() => navigateOrRefresh(searchParams)}
       />
 
       <ToggleUserStatusDialog
@@ -590,13 +426,7 @@ function UsersManagementPage() {
             setTogglingUser(null)
           }
         }}
-        onSuccess={() =>
-          navigateOrRefresh({
-            search: activeSearch,
-            roleId: activeRoleId,
-            page: activePage,
-          })
-        }
+        onSuccess={() => navigateOrRefresh(searchParams)}
       />
 
       <DeleteUserDialog
@@ -609,14 +439,10 @@ function UsersManagementPage() {
         }}
         onSuccess={() => {
           const nextPage =
-            usersResult.items.length <= 1 && activePage > 1
+            initialUsers.items.length <= 1 && activePage > 1
               ? activePage - 1
               : activePage
-          return navigateOrRefresh({
-            search: activeSearch,
-            roleId: activeRoleId,
-            page: nextPage,
-          })
+          return setPage(nextPage)
         }}
       />
     </div>
