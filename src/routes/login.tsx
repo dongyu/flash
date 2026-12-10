@@ -9,20 +9,30 @@ interface LoginSearch {
   redirect?: string
 }
 
+function resolveLoginRedirect(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+
+  const safeRedirect = resolveSafeRedirect(value)
+  const parsed = new URL(safeRedirect, 'https://flash.local')
+  const normalizedPathname = parsed.pathname.replace(/\/+$/, '') || '/'
+  if (normalizedPathname === '/login') {
+    return '/'
+  }
+
+  return safeRedirect
+}
+
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): LoginSearch => {
-    if (typeof search.redirect !== 'string') {
-      return {}
-    }
-
-    return {
-      redirect: resolveSafeRedirect(search.redirect),
-    }
+    const redirectTarget = resolveLoginRedirect(search.redirect)
+    return redirectTarget ? { redirect: redirectTarget } : {}
   },
   beforeLoad: async ({ search }) => {
     const session = await getServerSession()
     if (session?.user) {
-      throw redirect({ href: search.redirect ?? '/' })
+      throw redirect({ href: resolveLoginRedirect(search.redirect) ?? '/' })
     }
   },
   component: LoginPage,

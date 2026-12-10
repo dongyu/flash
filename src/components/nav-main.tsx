@@ -18,6 +18,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from '#/components/ui/sidebar'
 
 export interface NavMainSubItem {
@@ -30,32 +31,28 @@ export interface NavMainItem {
   url?: NonNullable<LinkProps['to']>
   activePrefix?: string
   icon?: ReactNode
-  isActive?: boolean
   items?: Array<NavMainSubItem>
 }
 
-function isRouteActive(pathname: string, url: string): boolean {
-  if (url === '/') {
-    return pathname === '/'
+function isRouteActive(
+  pathname: string,
+  target: string | NavMainItem,
+): boolean {
+  if (typeof target === 'string') {
+    if (target === '/') {
+      return pathname === '/'
+    }
+    return pathname === target || pathname.startsWith(`${target}/`)
   }
-  return pathname === url || pathname.startsWith(`${url}/`)
-}
 
-function isGroupActive(pathname: string, item: NavMainItem): boolean {
-  if (item.isActive !== undefined) {
-    return item.isActive
-  }
-  if (
-    item.activePrefix &&
-    (pathname === item.activePrefix ||
-      pathname.startsWith(`${item.activePrefix}/`))
-  ) {
-    return true
-  }
-  if (item.items?.some((subItem) => isRouteActive(pathname, subItem.url))) {
-    return true
-  }
-  return item.url ? isRouteActive(pathname, item.url) : false
+  return (
+    (target.activePrefix
+      ? isRouteActive(pathname, target.activePrefix)
+      : false) ||
+    (target.items?.some((subItem) => isRouteActive(pathname, subItem.url)) ??
+      false) ||
+    (target.url ? isRouteActive(pathname, target.url) : false)
+  )
 }
 
 function CollapsibleNavItem({
@@ -65,7 +62,8 @@ function CollapsibleNavItem({
   item: NavMainItem & { items: Array<NavMainSubItem> }
   pathname: string
 }) {
-  const active = isGroupActive(pathname, item)
+  const { setOpenMobile } = useSidebar()
+  const active = isRouteActive(pathname, item)
   const [open, setOpen] = useState(active)
 
   useEffect(() => {
@@ -94,7 +92,9 @@ function CollapsibleNavItem({
             <SidebarMenuSubItem key={subItem.title}>
               <SidebarMenuSubButton
                 isActive={isRouteActive(pathname, subItem.url)}
-                render={<Link to={subItem.url} />}
+                render={
+                  <Link to={subItem.url} onClick={() => setOpenMobile(false)} />
+                }
               >
                 <span>{subItem.title}</span>
               </SidebarMenuSubButton>
@@ -107,6 +107,7 @@ function CollapsibleNavItem({
 }
 
 export function NavMain({ items }: { items: Array<NavMainItem> }) {
+  const { setOpenMobile } = useSidebar()
   const pathname = useLocation({ select: (location) => location.pathname })
 
   return (
@@ -133,7 +134,9 @@ export function NavMain({ items }: { items: Array<NavMainItem> }) {
               <SidebarMenuButton
                 tooltip={item.title}
                 isActive={isRouteActive(pathname, item.url)}
-                render={<Link to={item.url} />}
+                render={
+                  <Link to={item.url} onClick={() => setOpenMobile(false)} />
+                }
               >
                 {item.icon}
                 <span>{item.title}</span>

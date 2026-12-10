@@ -6,7 +6,6 @@ import {
   redirect,
   useMatches,
 } from '@tanstack/react-router'
-import type { LinkProps } from '@tanstack/react-router'
 
 import { AppSidebar } from '#/components/app-sidebar'
 import {
@@ -76,11 +75,7 @@ function AuthenticatedLayout() {
                             {isLast ? (
                               <BreadcrumbPage>{item.label}</BreadcrumbPage>
                             ) : item.to ? (
-                              <BreadcrumbLink
-                                render={
-                                  <Link to={item.to as LinkProps['to']} />
-                                }
-                              >
+                              <BreadcrumbLink render={<Link to={item.to} />}>
                                 {item.label}
                               </BreadcrumbLink>
                             ) : (
