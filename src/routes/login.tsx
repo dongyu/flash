@@ -19,10 +19,10 @@ export const Route = createFileRoute('/login')({
       redirect: resolveSafeRedirect(search.redirect),
     }
   },
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
     const session = await getServerSession()
     if (session?.user) {
-      throw redirect({ to: '/' })
+      throw redirect({ href: search.redirect ?? '/' })
     }
   },
   component: LoginPage,

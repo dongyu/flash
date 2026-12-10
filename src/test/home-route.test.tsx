@@ -6,156 +6,108 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { useEffect, useState } from 'react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { Route as IndexFileRoute } from '#/routes/index'
+import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
+import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
+import { Route as LoginFileRoute } from '#/routes/login'
 
-const { useSessionMock, signOutMock } = vi.hoisted(() => ({
-  useSessionMock: vi.fn(),
-  signOutMock: vi.fn(),
+const { getServerSessionMock, signInUsernameMock } = vi.hoisted(() => ({
+  getServerSessionMock: vi.fn(),
+  signInUsernameMock: vi.fn(),
+}))
+
+vi.mock('#/lib/auth-session', () => ({
+  getServerSession: getServerSessionMock,
 }))
 
 vi.mock('#/lib/auth-client', () => ({
   authClient: {
-    useSession: useSessionMock,
-    signOut: signOutMock,
+    signIn: {
+      username: signInUsernameMock,
+    },
   },
 }))
 
-function createHomeTestRouter() {
+function createHomeTestRouter(initialEntry = '/') {
   const rootRoute = createRootRoute({
     component: () => <Outlet />,
   })
 
-  const indexRoute = createRoute({
+  const authenticatedRoute = createRoute({
     getParentRoute: () => rootRoute,
+    id: '_authenticated',
+    beforeLoad: AuthenticatedFileRoute.options.beforeLoad,
+    component: AuthenticatedFileRoute.options.component,
+  })
+
+  const indexRoute = createRoute({
+    getParentRoute: () => authenticatedRoute,
     path: '/',
-    component: IndexFileRoute.options.component,
+    component: HomeOverviewFileRoute.options.component,
   })
 
   const loginRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/login',
-    component: () => <h1>登录页</h1>,
+    validateSearch: LoginFileRoute.options.validateSearch,
+    beforeLoad: LoginFileRoute.options.beforeLoad,
+    component: LoginFileRoute.options.component,
   })
 
   return createRouter({
-    routeTree: rootRoute.addChildren([indexRoute, loginRoute]),
+    routeTree: rootRoute.addChildren([
+      authenticatedRoute.addChildren([indexRoute]),
+      loginRoute,
+    ]),
     history: createMemoryHistory({
-      initialEntries: ['/'],
+      initialEntries: [initialEntry],
     }),
   })
 }
 
 beforeEach(() => {
-  useSessionMock.mockReset()
-  signOutMock.mockReset()
+  getServerSessionMock.mockReset()
+  signInUsernameMock.mockReset()
+  getServerSessionMock.mockResolvedValue(null)
 })
 
-describe('/ home route access and auth state', () => {
-  it('remains publicly accessible and shows /login link when unauthenticated', async () => {
-    useSessionMock.mockReturnValue({ data: null, isPending: false })
-
-    const router = createHomeTestRouter()
+describe('/ protected home route', () => {
+  it('redirects unauthenticated visitors from / to /login with redirect=/', async () => {
+    const router = createHomeTestRouter('/')
     render(<RouterProvider router={router} />)
 
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login')
+    })
+    expect(router.state.location.search).toEqual({ redirect: '/' })
     expect(
-      await screen.findByRole('heading', { name: 'Welcome to TanStack Start' }),
+      await screen.findByRole('heading', { name: '登录 Flash' }),
     ).toBeInTheDocument()
-    const loginLink = screen.getByRole('link', { name: '登录' })
-    expect(loginLink).toHaveAttribute('href', '/login')
     expect(
-      screen.queryByRole('button', { name: 'Sign out' }),
+      screen.queryByRole('heading', { name: '概览' }),
     ).not.toBeInTheDocument()
   })
 
-  it('shows loading state without login link while session is pending', async () => {
-    useSessionMock.mockReturnValue({ data: null, isPending: true })
-
-    const router = createHomeTestRouter()
-    const { container } = render(<RouterProvider router={router} />)
-
-    expect(
-      await screen.findByRole('heading', { name: 'Welcome to TanStack Start' }),
-    ).toBeInTheDocument()
-    expect(container.querySelector('.animate-pulse')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: '登录' })).not.toBeInTheDocument()
-  })
-
-  it('shows BetterAuthHeader avatar and sign out without login link when authenticated', async () => {
-    useSessionMock.mockReturnValue({
-      data: {
-        user: {
-          name: 'Bob',
-          image: 'https://example.com/avatar.png',
-        },
+  it('renders protected overview with user context when authenticated', async () => {
+    getServerSessionMock.mockResolvedValue({
+      user: {
+        id: 'user-1',
+        name: 'Bob',
+        email: 'bob@example.com',
+        image: 'https://example.com/bob.png',
       },
-      isPending: false,
     })
 
-    const router = createHomeTestRouter()
-    const { container } = render(<RouterProvider router={router} />)
-
-    expect(
-      await screen.findByRole('button', { name: 'Sign out' }),
-    ).toBeInTheDocument()
-    expect(container.querySelector('img')).toHaveAttribute(
-      'src',
-      'https://example.com/avatar.png',
-    )
-    expect(screen.queryByRole('link', { name: '登录' })).not.toBeInTheDocument()
-  })
-
-  it('switches from authenticated header to login link after signing out', async () => {
-    const user = userEvent.setup()
-    let sessionUser: { name: string; image: string | null } | null = {
-      name: 'Alice',
-      image: null,
-    }
-    const listeners = new Set<() => void>()
-
-    useSessionMock.mockImplementation(() => {
-      const [, setTick] = useState(0)
-
-      useEffect(() => {
-        const listener = () => setTick((tick) => tick + 1)
-        listeners.add(listener)
-        return () => {
-          listeners.delete(listener)
-        }
-      }, [])
-
-      return {
-        data: sessionUser ? { user: sessionUser } : null,
-        isPending: false,
-      }
-    })
-    signOutMock.mockImplementation(async () => {
-      sessionUser = null
-      for (const listener of listeners) {
-        listener()
-      }
-    })
-
-    const router = createHomeTestRouter()
+    const router = createHomeTestRouter('/')
     render(<RouterProvider router={router} />)
 
-    expect(await screen.findByText('A')).toBeInTheDocument()
-    const signOutButton = screen.getByRole('button', { name: 'Sign out' })
-    expect(screen.queryByRole('link', { name: '登录' })).not.toBeInTheDocument()
-
-    await user.click(signOutButton)
-    expect(signOutMock).toHaveBeenCalledTimes(1)
-
-    expect(await screen.findByRole('link', { name: '登录' })).toHaveAttribute(
-      'href',
-      '/login',
-    )
     expect(
-      screen.queryByRole('button', { name: 'Sign out' }),
-    ).not.toBeInTheDocument()
+      await screen.findByRole('heading', { name: '概览' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Bob/)).toBeInTheDocument()
+    expect(screen.getByText(/bob@example\.com/)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
   })
 })
