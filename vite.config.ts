@@ -21,6 +21,10 @@ function nodeRuntimeAliasPlugin(): Plugin {
       resolve(import.meta.dirname, 'src/db/index.node.ts'),
     ],
     [
+      resolve(import.meta.dirname, 'src/lib/auth.ts'),
+      resolve(import.meta.dirname, 'src/lib/auth.node.ts'),
+    ],
+    [
       resolve(import.meta.dirname, 'src/lib/storage.ts'),
       resolve(import.meta.dirname, 'src/lib/storage.node.ts'),
     ],
@@ -30,6 +34,8 @@ function nodeRuntimeAliasPlugin(): Plugin {
     ['#/db', resolve(import.meta.dirname, 'src/db/index.node.ts')],
     ['#/db/index', resolve(import.meta.dirname, 'src/db/index.node.ts')],
     ['#/db/index.ts', resolve(import.meta.dirname, 'src/db/index.node.ts')],
+    ['#/lib/auth', resolve(import.meta.dirname, 'src/lib/auth.node.ts')],
+    ['#/lib/auth.ts', resolve(import.meta.dirname, 'src/lib/auth.node.ts')],
     ['#/lib/storage', resolve(import.meta.dirname, 'src/lib/storage.node.ts')],
     [
       '#/lib/storage.ts',
@@ -58,7 +64,15 @@ function nodeRuntimeAliasPlugin(): Plugin {
 }
 
 const config = defineConfig({
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    alias: [
+      {
+        find: /^@\//,
+        replacement: `${resolve(import.meta.dirname, 'src')}/`,
+      },
+    ],
+  },
   plugins: [
     devtools(),
     ...(isNitro

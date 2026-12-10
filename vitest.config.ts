@@ -6,12 +6,19 @@ export default defineConfig({
   plugins: [viteReact()],
   resolve: {
     tsconfigPaths: true,
-    alias: {
-      'cloudflare:workers': resolve(
-        import.meta.dirname,
-        'src/test/cloudflare-workers.ts',
-      ),
-    },
+    alias: [
+      {
+        find: /^@\//,
+        replacement: `${resolve(import.meta.dirname, 'src')}/`,
+      },
+      {
+        find: 'cloudflare:workers',
+        replacement: resolve(
+          import.meta.dirname,
+          'src/test/cloudflare-workers.ts',
+        ),
+      },
+    ],
   },
   test: {
     environment: 'jsdom',
