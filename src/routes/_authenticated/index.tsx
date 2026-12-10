@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/')({
+  staticData: {
+    breadcrumb: '概览',
+  },
   component: HomeOverviewPage,
 })
 
