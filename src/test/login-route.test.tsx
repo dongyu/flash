@@ -8,16 +8,18 @@ import {
 } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
 import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
 import { Route as LoginFileRoute } from '#/routes/login'
 
-const { signInUsernameMock, getServerSessionMock } = vi.hoisted(() => ({
-  signInUsernameMock: vi.fn(),
-  getServerSessionMock: vi.fn(),
-}))
+const { signInUsernameMock, getServerSessionMock, getSidebarDefaultOpenMock } =
+  vi.hoisted(() => ({
+    signInUsernameMock: vi.fn(),
+    getServerSessionMock: vi.fn(),
+    getSidebarDefaultOpenMock: vi.fn(),
+  }))
 
 vi.mock('#/lib/auth-client', () => ({
   authClient: {
@@ -31,6 +33,10 @@ vi.mock('#/lib/auth-session', () => ({
   getServerSession: getServerSessionMock,
 }))
 
+vi.mock('#/lib/sidebar-state', () => ({
+  getSidebarDefaultOpen: getSidebarDefaultOpenMock,
+}))
+
 function createTestRouter(initialEntry: string) {
   const rootRoute = createRootRoute({
     component: () => <Outlet />,
@@ -40,6 +46,7 @@ function createTestRouter(initialEntry: string) {
     getParentRoute: () => rootRoute,
     id: '_authenticated',
     beforeLoad: AuthenticatedFileRoute.options.beforeLoad,
+    loader: AuthenticatedFileRoute.options.loader,
     component: AuthenticatedFileRoute.options.component,
   })
 
@@ -74,10 +81,28 @@ function createTestRouter(initialEntry: string) {
   })
 }
 
+const originalMatchMedia = window.matchMedia
+
 beforeEach(() => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }))
   signInUsernameMock.mockReset()
   getServerSessionMock.mockReset()
+  getSidebarDefaultOpenMock.mockReset()
   getServerSessionMock.mockResolvedValue(null)
+  getSidebarDefaultOpenMock.mockResolvedValue(true)
+})
+
+afterEach(() => {
+  window.matchMedia = originalMatchMedia
 })
 
 describe('/login and _authenticated route integration', () => {
@@ -118,7 +143,7 @@ describe('/login and _authenticated route integration', () => {
     expect(
       await screen.findByRole('heading', { name: '概览' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Demo User/)).toBeInTheDocument()
+    expect(screen.getByText(/欢迎回来，Demo User/)).toBeInTheDocument()
   })
 
   it('preserves query and hash across _authenticated guard redirect and returns after sign-in', async () => {

@@ -7,19 +7,25 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
 import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
 import { Route as LoginFileRoute } from '#/routes/login'
 
-const { getServerSessionMock, signInUsernameMock } = vi.hoisted(() => ({
-  getServerSessionMock: vi.fn(),
-  signInUsernameMock: vi.fn(),
-}))
+const { getServerSessionMock, getSidebarDefaultOpenMock, signInUsernameMock } =
+  vi.hoisted(() => ({
+    getServerSessionMock: vi.fn(),
+    getSidebarDefaultOpenMock: vi.fn(),
+    signInUsernameMock: vi.fn(),
+  }))
 
 vi.mock('#/lib/auth-session', () => ({
   getServerSession: getServerSessionMock,
+}))
+
+vi.mock('#/lib/sidebar-state', () => ({
+  getSidebarDefaultOpen: getSidebarDefaultOpenMock,
 }))
 
 vi.mock('#/lib/auth-client', () => ({
@@ -39,6 +45,7 @@ function createHomeTestRouter(initialEntry = '/') {
     getParentRoute: () => rootRoute,
     id: '_authenticated',
     beforeLoad: AuthenticatedFileRoute.options.beforeLoad,
+    loader: AuthenticatedFileRoute.options.loader,
     component: AuthenticatedFileRoute.options.component,
   })
 
@@ -67,10 +74,28 @@ function createHomeTestRouter(initialEntry = '/') {
   })
 }
 
+const originalMatchMedia = window.matchMedia
+
 beforeEach(() => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }))
   getServerSessionMock.mockReset()
+  getSidebarDefaultOpenMock.mockReset()
   signInUsernameMock.mockReset()
   getServerSessionMock.mockResolvedValue(null)
+  getSidebarDefaultOpenMock.mockResolvedValue(true)
+})
+
+afterEach(() => {
+  window.matchMedia = originalMatchMedia
 })
 
 describe('/ protected home route', () => {
@@ -106,8 +131,9 @@ describe('/ protected home route', () => {
     expect(
       await screen.findByRole('heading', { name: '概览' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Bob/)).toBeInTheDocument()
-    expect(screen.getByText(/bob@example\.com/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/欢迎回来，Bob（bob@example\.com）/),
+    ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
 })
