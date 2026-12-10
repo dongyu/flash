@@ -9,19 +9,13 @@ import { PasswordToggleField } from '#/components/password-toggle-field'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
-import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
+import { Separator } from '#/components/ui/separator'
 import { changeMyPasswordFn, updateMyProfileFn } from '#/lib/account-settings'
 import { getErrorMessage } from '#/lib/error-message'
 import { PERMISSIONS, hasPermission } from '#/lib/permissions'
@@ -140,7 +134,7 @@ function AccountSettingsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 p-4 md:p-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">账户设置</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -154,209 +148,204 @@ function AccountSettingsPage() {
         </p>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>个人资料</CardTitle>
-          <CardDescription>
-            账号与角色由管理员维护，您可更新头像、昵称和手机号
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form noValidate onSubmit={profileForm.handleSubmit(onSubmitProfile)}>
-            <FieldGroup className="gap-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="account-username">账号</FieldLabel>
-                  <Input
-                    id="account-username"
-                    type="text"
-                    value={user.username ?? ''}
-                    disabled
-                    readOnly
-                  />
-                </Field>
+      <Separator />
 
-                <Field>
-                  <FieldLabel>当前角色</FieldLabel>
-                  <div className="flex h-9 items-center">
-                    <Badge
-                      variant={
-                        user.role?.code === 'admin' ? 'default' : 'secondary'
-                      }
-                    >
-                      {user.role?.name ?? '未分配角色'}
-                    </Badge>
-                  </div>
-                </Field>
-              </div>
+      <section className="flex flex-col gap-5">
+        <div>
+          <h2 className="text-base font-semibold">个人资料</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            账号与角色由管理员维护，您可更新头像、昵称和手机号
+          </p>
+        </div>
+        <form noValidate onSubmit={profileForm.handleSubmit(onSubmitProfile)}>
+          <FieldGroup className="gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="account-username">账号</FieldLabel>
+                <Input
+                  id="account-username"
+                  type="text"
+                  value={user.username ?? ''}
+                  disabled
+                  readOnly
+                />
+              </Field>
 
               <Field>
-                <FieldLabel>头像</FieldLabel>
-                <AvatarUpload
-                  value={watchedImage ?? null}
-                  onChange={(nextUrl) => {
-                    setProfileSuccess(null)
-                    profileForm.setValue('image', nextUrl, {
-                      shouldDirty: true,
-                    })
-                  }}
-                  name={watchedName}
-                  username={user.username}
-                  disabled={!canManageAccount || isProfileSubmitting}
-                  onUploadingChange={setIsUploadingAvatar}
-                />
+                <FieldLabel>当前角色</FieldLabel>
+                <div className="flex h-9 items-center">
+                  <Badge
+                    variant={
+                      user.role?.code === 'admin' ? 'default' : 'secondary'
+                    }
+                  >
+                    {user.role?.name ?? '未分配角色'}
+                  </Badge>
+                </div>
               </Field>
+            </div>
 
-              <Field data-invalid={!!profileErrors.name}>
-                <FieldLabel htmlFor="account-name">昵称</FieldLabel>
-                <Input
-                  id="account-name"
-                  type="text"
-                  placeholder="请输入昵称"
-                  disabled={!canManageAccount || isProfileSubmitting}
-                  aria-invalid={!!profileErrors.name}
-                  aria-describedby={
-                    profileErrors.name ? 'account-name-error' : undefined
-                  }
-                  {...profileForm.register('name', {
-                    onChange: () => setProfileSuccess(null),
-                  })}
-                />
-                <FieldError
-                  id="account-name-error"
-                  errors={[profileErrors.name]}
-                />
-              </Field>
+            <Field>
+              <FieldLabel>头像</FieldLabel>
+              <AvatarUpload
+                value={watchedImage ?? null}
+                onChange={(nextUrl) => {
+                  setProfileSuccess(null)
+                  profileForm.setValue('image', nextUrl, {
+                    shouldDirty: true,
+                  })
+                }}
+                name={watchedName}
+                username={user.username}
+                disabled={!canManageAccount || isProfileSubmitting}
+                onUploadingChange={setIsUploadingAvatar}
+              />
+            </Field>
 
-              <Field data-invalid={!!profileErrors.phone}>
-                <FieldLabel htmlFor="account-phone">手机号</FieldLabel>
-                <Input
-                  id="account-phone"
-                  type="tel"
-                  placeholder="选填，11 位中国大陆手机号"
-                  disabled={!canManageAccount || isProfileSubmitting}
-                  aria-invalid={!!profileErrors.phone}
-                  aria-describedby={
-                    profileErrors.phone ? 'account-phone-error' : undefined
-                  }
-                  {...profileForm.register('phone', {
-                    onChange: () => setProfileSuccess(null),
-                  })}
-                />
-                <FieldError
-                  id="account-phone-error"
-                  errors={[profileErrors.phone]}
-                />
-              </Field>
+            <Field data-invalid={!!profileErrors.name}>
+              <FieldLabel htmlFor="account-name">昵称</FieldLabel>
+              <Input
+                id="account-name"
+                type="text"
+                placeholder="请输入昵称"
+                disabled={!canManageAccount || isProfileSubmitting}
+                aria-invalid={!!profileErrors.name}
+                aria-describedby={
+                  profileErrors.name ? 'account-name-error' : undefined
+                }
+                {...profileForm.register('name', {
+                  onChange: () => setProfileSuccess(null),
+                })}
+              />
+              <FieldError
+                id="account-name-error"
+                errors={[profileErrors.name]}
+              />
+            </Field>
 
-              {profileError ? <FieldError>{profileError}</FieldError> : null}
-              {profileSuccess ? (
-                <p role="status" className="text-sm text-emerald-600">
-                  {profileSuccess}
-                </p>
-              ) : null}
+            <Field data-invalid={!!profileErrors.phone}>
+              <FieldLabel htmlFor="account-phone">手机号</FieldLabel>
+              <Input
+                id="account-phone"
+                type="tel"
+                placeholder="选填，11 位中国大陆手机号"
+                disabled={!canManageAccount || isProfileSubmitting}
+                aria-invalid={!!profileErrors.phone}
+                aria-describedby={
+                  profileErrors.phone ? 'account-phone-error' : undefined
+                }
+                {...profileForm.register('phone', {
+                  onChange: () => setProfileSuccess(null),
+                })}
+              />
+              <FieldError
+                id="account-phone-error"
+                errors={[profileErrors.phone]}
+              />
+            </Field>
 
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  disabled={
-                    !canManageAccount ||
-                    isProfileSubmitting ||
-                    isUploadingAvatar
-                  }
-                  aria-busy={isProfileSubmitting}
-                >
-                  {isProfileSubmitting ? (
-                    <>
-                      <Loader2 className="animate-spin" aria-hidden="true" />
-                      <span>保存中...</span>
-                    </>
-                  ) : (
-                    '保存资料'
-                  )}
-                </Button>
-              </div>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
+            {profileError ? <FieldError>{profileError}</FieldError> : null}
+            {profileSuccess ? (
+              <p role="status" className="text-sm text-emerald-600">
+                {profileSuccess}
+              </p>
+            ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>安全设置</CardTitle>
-          <CardDescription>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                disabled={
+                  !canManageAccount || isProfileSubmitting || isUploadingAvatar
+                }
+                aria-busy={isProfileSubmitting}
+              >
+                {isProfileSubmitting ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    <span>保存中...</span>
+                  </>
+                ) : (
+                  '保存资料'
+                )}
+              </Button>
+            </div>
+          </FieldGroup>
+        </form>
+      </section>
+
+      <Separator />
+
+      <section className="flex flex-col gap-5">
+        <div>
+          <h2 className="text-base font-semibold">安全设置</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
             修改登录密码需先验证原密码，新密码长度不少于 8 位
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            noValidate
-            onSubmit={passwordForm.handleSubmit(onSubmitPassword)}
-          >
-            <FieldGroup className="gap-4">
-              <PasswordToggleField
-                id="account-current-password"
-                label="原密码"
-                placeholder="请输入原密码"
-                autoComplete="current-password"
+          </p>
+        </div>
+        <form noValidate onSubmit={passwordForm.handleSubmit(onSubmitPassword)}>
+          <FieldGroup className="gap-4">
+            <PasswordToggleField
+              id="account-current-password"
+              label="原密码"
+              placeholder="请输入原密码"
+              autoComplete="current-password"
+              disabled={!canManageAccount || isPasswordSubmitting}
+              registration={passwordForm.register('currentPassword', {
+                onChange: () => setPasswordSuccess(null),
+              })}
+              error={passwordErrors.currentPassword}
+            />
+
+            <PasswordToggleField
+              id="account-new-password"
+              label="新密码"
+              placeholder="至少 8 位字符"
+              autoComplete="new-password"
+              disabled={!canManageAccount || isPasswordSubmitting}
+              registration={passwordForm.register('newPassword', {
+                onChange: () => setPasswordSuccess(null),
+              })}
+              error={passwordErrors.newPassword}
+            />
+
+            <PasswordToggleField
+              id="account-confirm-password"
+              label="确认新密码"
+              placeholder="请再次输入新密码"
+              autoComplete="new-password"
+              disabled={!canManageAccount || isPasswordSubmitting}
+              registration={passwordForm.register('confirmPassword', {
+                onChange: () => setPasswordSuccess(null),
+              })}
+              error={passwordErrors.confirmPassword}
+            />
+
+            {passwordError ? <FieldError>{passwordError}</FieldError> : null}
+            {passwordSuccess ? (
+              <p role="status" className="text-sm text-emerald-600">
+                {passwordSuccess}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
                 disabled={!canManageAccount || isPasswordSubmitting}
-                registration={passwordForm.register('currentPassword', {
-                  onChange: () => setPasswordSuccess(null),
-                })}
-                error={passwordErrors.currentPassword}
-              />
-
-              <PasswordToggleField
-                id="account-new-password"
-                label="新密码"
-                placeholder="至少 8 位字符"
-                autoComplete="new-password"
-                disabled={!canManageAccount || isPasswordSubmitting}
-                registration={passwordForm.register('newPassword', {
-                  onChange: () => setPasswordSuccess(null),
-                })}
-                error={passwordErrors.newPassword}
-              />
-
-              <PasswordToggleField
-                id="account-confirm-password"
-                label="确认新密码"
-                placeholder="请再次输入新密码"
-                autoComplete="new-password"
-                disabled={!canManageAccount || isPasswordSubmitting}
-                registration={passwordForm.register('confirmPassword', {
-                  onChange: () => setPasswordSuccess(null),
-                })}
-                error={passwordErrors.confirmPassword}
-              />
-
-              {passwordError ? <FieldError>{passwordError}</FieldError> : null}
-              {passwordSuccess ? (
-                <p role="status" className="text-sm text-emerald-600">
-                  {passwordSuccess}
-                </p>
-              ) : null}
-
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  disabled={!canManageAccount || isPasswordSubmitting}
-                  aria-busy={isPasswordSubmitting}
-                >
-                  {isPasswordSubmitting ? (
-                    <>
-                      <Loader2 className="animate-spin" aria-hidden="true" />
-                      <span>提交中...</span>
-                    </>
-                  ) : (
-                    '修改密码'
-                  )}
-                </Button>
-              </div>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
+                aria-busy={isPasswordSubmitting}
+              >
+                {isPasswordSubmitting ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    <span>提交中...</span>
+                  </>
+                ) : (
+                  '修改密码'
+                )}
+              </Button>
+            </div>
+          </FieldGroup>
+        </form>
+      </section>
     </div>
   )
 }

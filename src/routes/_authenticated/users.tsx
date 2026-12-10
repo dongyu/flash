@@ -13,13 +13,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
-import {
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -212,7 +205,7 @@ function UsersManagementPage() {
   const totalPages = Math.max(1, usersResult.totalPages)
 
   return (
-    <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+    <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
@@ -226,232 +219,219 @@ function UsersManagementPage() {
         </Button>
       </div>
 
-      <Card>
-        <CardHeader className="border-b">
-          <CardTitle>用户列表</CardTitle>
-          <CardDescription>
-            支持按账号、昵称或手机号搜索，以及按内置角色筛选
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <form
-              onSubmit={handleSearchSubmit}
-              className="flex flex-1 flex-wrap items-center gap-2"
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex flex-1 flex-wrap items-center gap-2"
+          >
+            <InputGroup className="w-full sm:max-w-xs">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="搜索账号、昵称或手机号"
+                aria-label="搜索用户"
+              />
+            </InputGroup>
+            <Button type="submit" variant="outline" disabled={isLoading}>
+              搜索
+            </Button>
+            <Select
+              value={selectedRoleId}
+              onValueChange={handleRoleChange}
+              items={roleSelectItems}
             >
-              <InputGroup className="w-full sm:max-w-xs">
-                <InputGroupAddon>
-                  <SearchIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  type="search"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="搜索账号、昵称或手机号"
-                  aria-label="搜索用户"
-                />
-              </InputGroup>
-              <Button type="submit" variant="outline" disabled={isLoading}>
-                搜索
-              </Button>
-              <Select
-                value={selectedRoleId}
-                onValueChange={handleRoleChange}
-                items={roleSelectItems}
+              <SelectTrigger aria-label="角色筛选" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部角色</SelectItem>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isLoading}
+                onClick={handleResetFilters}
               >
-                <SelectTrigger aria-label="角色筛选" className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部角色</SelectItem>
-                  {roles.map((role) => (
-                    <SelectItem key={role.id} value={role.id}>
-                      {role.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {hasActiveFilters ? (
+                重置
+              </Button>
+            ) : null}
+          </form>
+        </div>
+
+        {loadError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {loadError}
+          </p>
+        ) : null}
+
+        {usersResult.items.length === 0 ? (
+          <Empty className="py-12">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <UsersIcon />
+              </EmptyMedia>
+              <EmptyTitle>
+                {hasActiveFilters ? '未找到匹配的用户' : '暂无用户数据'}
+              </EmptyTitle>
+              <EmptyDescription>
+                {hasActiveFilters
+                  ? '请尝试调整搜索关键词或角色筛选条件'
+                  : '系统中暂无可展示的用户记录'}
+              </EmptyDescription>
+            </EmptyHeader>
+            {hasActiveFilters ? (
+              <EmptyContent>
                 <Button
                   type="button"
-                  variant="ghost"
-                  disabled={isLoading}
+                  variant="outline"
                   onClick={handleResetFilters}
                 >
-                  重置
+                  重置筛选
                 </Button>
-              ) : null}
-            </form>
-          </div>
-
-          {loadError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {loadError}
-            </p>
-          ) : null}
-
-          {usersResult.items.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <UsersIcon />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {hasActiveFilters ? '未找到匹配的用户' : '暂无用户数据'}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {hasActiveFilters
-                    ? '请尝试调整搜索关键词或角色筛选条件'
-                    : '系统中暂无可展示的用户记录'}
-                </EmptyDescription>
-              </EmptyHeader>
-              {hasActiveFilters ? (
-                <EmptyContent>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleResetFilters}
-                  >
-                    重置筛选
-                  </Button>
-                </EmptyContent>
-              ) : null}
-            </Empty>
-          ) : (
-            <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>头像</TableHead>
-                    <TableHead>账号</TableHead>
-                    <TableHead>昵称</TableHead>
-                    <TableHead>手机</TableHead>
-                    <TableHead>角色</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead>创建时间</TableHead>
-                    <TableHead className="text-right">操作</TableHead>
+              </EmptyContent>
+            ) : null}
+          </Empty>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>头像</TableHead>
+                  <TableHead>账号</TableHead>
+                  <TableHead>昵称</TableHead>
+                  <TableHead>手机</TableHead>
+                  <TableHead>角色</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>创建时间</TableHead>
+                  <TableHead className="text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {usersResult.items.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>
+                      <Avatar size="sm">
+                        <AvatarImage
+                          src={item.image ?? undefined}
+                          alt={item.name}
+                        />
+                        <AvatarFallback>
+                          {getUserInitials(item.name, item.username)}
+                        </AvatarFallback>
+                      </Avatar>
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {item.username ?? '—'}
+                    </TableCell>
+                    <TableCell>{item.name}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {item.phone ?? '—'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          item.role?.code === 'admin' ? 'default' : 'secondary'
+                        }
+                      >
+                        {item.role?.name ?? '未分配'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          item.status === 'active' ? 'outline' : 'destructive'
+                        }
+                      >
+                        {item.status === 'active' ? '正常' : '已禁用'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {formatCreatedAt(item.createdAt)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditingUser(item)}
+                        >
+                          编辑
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setResetPasswordUser(item)}
+                        >
+                          重置密码
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setTogglingUser(item)}
+                        >
+                          {item.status === 'active' ? '禁用' : '启用'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => setDeletingUser(item)}
+                        >
+                          删除
+                        </Button>
+                      </div>
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {usersResult.items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>
-                        <Avatar size="sm">
-                          <AvatarImage
-                            src={item.image ?? undefined}
-                            alt={item.name}
-                          />
-                          <AvatarFallback>
-                            {getUserInitials(item.name, item.username)}
-                          </AvatarFallback>
-                        </Avatar>
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {item.username ?? '—'}
-                      </TableCell>
-                      <TableCell>{item.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.phone ?? '—'}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.role?.code === 'admin'
-                              ? 'default'
-                              : 'secondary'
-                          }
-                        >
-                          {item.role?.name ?? '未分配'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.status === 'active' ? 'outline' : 'destructive'
-                          }
-                        >
-                          {item.status === 'active' ? '正常' : '已禁用'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {formatCreatedAt(item.createdAt)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingUser(item)}
-                          >
-                            编辑
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setResetPasswordUser(item)}
-                          >
-                            重置密码
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setTogglingUser(item)}
-                          >
-                            {item.status === 'active' ? '禁用' : '启用'}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => setDeletingUser(item)}
-                          >
-                            删除
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                ))}
+              </TableBody>
+            </Table>
 
-              <div className="flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
-                <p className="text-sm text-muted-foreground">
-                  第 {usersResult.page} / {totalPages} 页，共{' '}
-                  {usersResult.total} 条
-                </p>
-                <nav
-                  aria-label="pagination"
-                  className="flex items-center gap-2"
+            <div className="flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
+              <p className="text-sm text-muted-foreground">
+                第 {usersResult.page} / {totalPages} 页，共 {usersResult.total}{' '}
+                条
+              </p>
+              <nav aria-label="pagination" className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoading || usersResult.page <= 1}
+                  onClick={() => handlePageChange(usersResult.page - 1)}
                 >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isLoading || usersResult.page <= 1}
-                    onClick={() => handlePageChange(usersResult.page - 1)}
-                  >
-                    上一页
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                      isLoading || usersResult.page >= usersResult.totalPages
-                    }
-                    onClick={() => handlePageChange(usersResult.page + 1)}
-                  >
-                    下一页
-                  </Button>
-                </nav>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+                  上一页
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    isLoading || usersResult.page >= usersResult.totalPages
+                  }
+                  onClick={() => handlePageChange(usersResult.page + 1)}
+                >
+                  下一页
+                </Button>
+              </nav>
+            </div>
+          </>
+        )}
+      </div>
 
       <CreateUserDialog
         open={createDialogOpen}
