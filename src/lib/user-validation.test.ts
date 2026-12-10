@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   AVATAR_MAX_BYTES,
   createUserFormSchema,
+  deleteUserPayloadSchema,
   editUserFormSchema,
   normalizeOptionalString,
   optionalPhoneSchema,
+  resetUserPasswordFormSchema,
+  resetUserPasswordPayloadSchema,
+  setUserStatusPayloadSchema,
   validateAvatarFile,
 } from '#/lib/user-validation'
 
@@ -159,5 +163,72 @@ describe('user-validation schemas and helpers', () => {
       valid: false,
       error: '头像文件不能为空',
     })
+  })
+
+  it('validates resetUserPasswordFormSchema and lifecycle payload schemas', () => {
+    expect(
+      resetUserPasswordFormSchema.safeParse({
+        password: 'NewPassword123',
+        confirmPassword: 'NewPassword123',
+      }).success,
+    ).toBe(true)
+
+    const shortResult = resetUserPasswordFormSchema.safeParse({
+      password: 'short',
+      confirmPassword: 'short',
+    })
+    expect(shortResult.success).toBe(false)
+
+    const mismatchResult = resetUserPasswordFormSchema.safeParse({
+      password: 'NewPassword123',
+      confirmPassword: 'OtherPassword123',
+    })
+    expect(mismatchResult.success).toBe(false)
+    if (!mismatchResult.success) {
+      expect(
+        mismatchResult.error.issues.some(
+          (issue) =>
+            issue.path.join('.') === 'confirmPassword' &&
+            issue.message === '两次输入的密码不一致',
+        ),
+      ).toBe(true)
+    }
+
+    expect(
+      resetUserPasswordPayloadSchema.safeParse({
+        id: 'user-1',
+        password: 'NewPassword123',
+      }).success,
+    ).toBe(true)
+    expect(
+      resetUserPasswordPayloadSchema.safeParse({
+        id: '   ',
+        password: 'NewPassword123',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      setUserStatusPayloadSchema.safeParse({
+        id: 'user-1',
+        status: 'disabled',
+      }).success,
+    ).toBe(true)
+    expect(
+      setUserStatusPayloadSchema.safeParse({
+        id: 'user-1',
+        status: 'pending',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      deleteUserPayloadSchema.safeParse({
+        id: 'user-1',
+      }).success,
+    ).toBe(true)
+    expect(
+      deleteUserPayloadSchema.safeParse({
+        id: '',
+      }).success,
+    ).toBe(false)
   })
 })

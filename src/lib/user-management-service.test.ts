@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as schema from '#/db/schema'
+import { getSessionFromHeaders } from '#/lib/auth-session.server'
 import { createAuthUser } from '#/lib/auth-users'
 import { AuthorizationError } from '#/lib/permissions'
 import { createRoleService } from '#/lib/role-service'
@@ -12,8 +13,11 @@ import {
 } from '#/lib/user-management-service'
 import {
   createUserWithAuth,
+  deleteUserWithAuth,
   listAvailableRolesWithAuth,
   listUsersWithAuth,
+  resetUserPasswordWithAuth,
+  setUserStatusWithAuth,
   updateUserWithAuth,
 } from '#/lib/user-management.server'
 import { createTestAuthContext, extractCookieHeader } from '#/test/auth-sqlite'
@@ -667,6 +671,469 @@ describe('userManagementService', () => {
         { db, auth },
       )
       expect(updated.name).toBe('Managed Updated')
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('resets user password, revokes all active sessions, and requires the new password for sign-in', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { user } = await roleService.ensureSystemRoles()
+      const userService = createUserManagementService(db, { auth })
+
+      const target = await userService.createUser({
+        username: 'reset_target',
+        password: 'OldPassword123!',
+        roleId: user.id,
+      })
+
+      async function signIn(password: string) {
+        return auth.handler(
+          new Request('http://localhost:3000/api/auth/sign-in/username', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username: 'reset_target', password }),
+          }),
+        )
+      }
+
+      const sessionAResponse = await signIn('OldPassword123!')
+      expect(sessionAResponse.status).toBe(200)
+      const headersA = new Headers({
+        cookie: extractCookieHeader(sessionAResponse.headers.get('set-cookie')),
+      })
+
+      const sessionBResponse = await signIn('OldPassword123!')
+      expect(sessionBResponse.status).toBe(200)
+      const headersB = new Headers({
+        cookie: extractCookieHeader(sessionBResponse.headers.get('set-cookie')),
+      })
+
+      expect(await getSessionFromHeaders(headersA, auth)).not.toBeNull()
+      expect(await getSessionFromHeaders(headersB, auth)).not.toBeNull()
+
+      await expect(
+        userService.resetUserPassword({ id: target.id, password: 'short' }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+
+      await expect(
+        userService.resetUserPassword({
+          id: 'missing-user',
+          password: 'NewPassword123!',
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'NOT_FOUND',
+        status: 404,
+      })
+
+      await userService.resetUserPassword({
+        id: target.id,
+        password: 'NewPassword123!',
+      })
+
+      const remainingSessions = await db
+        .select({ id: schema.session.id })
+        .from(schema.session)
+        .where(eq(schema.session.userId, target.id))
+      expect(remainingSessions).toHaveLength(0)
+
+      expect(await getSessionFromHeaders(headersA, auth)).toBeNull()
+      expect(await getSessionFromHeaders(headersB, auth)).toBeNull()
+
+      const oldSignIn = await signIn('OldPassword123!')
+      expect(oldSignIn.status).toBe(401)
+
+      const newSignIn = await signIn('NewPassword123!')
+      expect(newSignIn.status).toBe(200)
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('disables and re-enables users, revoking sessions and blocking sign-in while enforcing self and last-admin guardrails', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+      const userService = createUserManagementService(db, { auth })
+
+      const onlyAdmin = await userService.createUser({
+        username: 'primary_admin',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      const member = await userService.createUser({
+        username: 'member_status',
+        password: 'Password123!',
+        roleId: user.id,
+      })
+
+      async function signIn(username: string) {
+        return auth.handler(
+          new Request('http://localhost:3000/api/auth/sign-in/username', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username, password: 'Password123!' }),
+          }),
+        )
+      }
+
+      const memberSignIn = await signIn('member_status')
+      expect(memberSignIn.status).toBe(200)
+      const memberHeaders = new Headers({
+        cookie: extractCookieHeader(memberSignIn.headers.get('set-cookie')),
+      })
+      expect(await getSessionFromHeaders(memberHeaders, auth)).not.toBeNull()
+
+      const disabledMember = await userService.setUserStatus({
+        id: member.id,
+        status: 'disabled',
+        actorUserId: onlyAdmin.id,
+      })
+      expect(disabledMember.status).toBe('disabled')
+
+      const memberSessions = await db
+        .select({ id: schema.session.id })
+        .from(schema.session)
+        .where(eq(schema.session.userId, member.id))
+      expect(memberSessions).toHaveLength(0)
+      expect(await getSessionFromHeaders(memberHeaders, auth)).toBeNull()
+
+      const blockedSignIn = await signIn('member_status')
+      expect(blockedSignIn.status).toBe(403)
+
+      const reEnabledMember = await userService.setUserStatus({
+        id: member.id,
+        status: 'active',
+        actorUserId: onlyAdmin.id,
+      })
+      expect(reEnabledMember.status).toBe('active')
+
+      const restoredSignIn = await signIn('member_status')
+      expect(restoredSignIn.status).toBe(200)
+
+      await expect(
+        userService.setUserStatus({
+          id: onlyAdmin.id,
+          status: 'disabled',
+          actorUserId: onlyAdmin.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      await expect(
+        userService.setUserStatus({
+          id: onlyAdmin.id,
+          status: 'disabled',
+          actorUserId: member.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+        message: '系统至少需要保留一名活跃管理员',
+      })
+
+      const secondAdmin = await userService.createUser({
+        username: 'backup_admin',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      const disabledSecondAdmin = await userService.setUserStatus({
+        id: secondAdmin.id,
+        status: 'disabled',
+        actorUserId: onlyAdmin.id,
+      })
+      expect(disabledSecondAdmin.status).toBe('disabled')
+
+      await expect(
+        userService.setUserStatus({
+          id: 'missing-user',
+          status: 'disabled',
+          actorUserId: onlyAdmin.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'NOT_FOUND',
+        status: 404,
+      })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('deletes users, cleans up sessions, accounts, and managed avatars best-effort, while enforcing self and last-admin guardrails', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+      const deleteStorageObject = vi.fn().mockResolvedValue(undefined)
+      const userService = createUserManagementService(db, {
+        auth,
+        deleteStorageObject,
+        publicBaseUrl: 'https://cdn.example.com',
+      })
+
+      const onlyAdmin = await userService.createUser({
+        username: 'admin_keeper',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      const deletableMember = await userService.createUser({
+        username: 'deletable_member',
+        password: 'Password123!',
+        roleId: user.id,
+        image: '/api/files/avatars/deletable.png',
+      })
+
+      const signInResponse = await auth.handler(
+        new Request('http://localhost:3000/api/auth/sign-in/username', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            username: 'deletable_member',
+            password: 'Password123!',
+          }),
+        }),
+      )
+      expect(signInResponse.status).toBe(200)
+      const memberHeaders = new Headers({
+        cookie: extractCookieHeader(signInResponse.headers.get('set-cookie')),
+      })
+      expect(await getSessionFromHeaders(memberHeaders, auth)).not.toBeNull()
+
+      await expect(
+        userService.deleteUser({
+          id: onlyAdmin.id,
+          actorUserId: onlyAdmin.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      await expect(
+        userService.deleteUser({
+          id: onlyAdmin.id,
+          actorUserId: deletableMember.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+        message: '系统至少需要保留一名活跃管理员',
+      })
+
+      const deletedResult = await userService.deleteUser({
+        id: deletableMember.id,
+        actorUserId: onlyAdmin.id,
+      })
+      expect(deletedResult).toEqual({ id: deletableMember.id, deleted: true })
+      expect(deleteStorageObject).toHaveBeenCalledWith('avatars/deletable.png')
+
+      expect(await getSessionFromHeaders(memberHeaders, auth)).toBeNull()
+      expect(
+        await db
+          .select({ id: schema.user.id })
+          .from(schema.user)
+          .where(eq(schema.user.id, deletableMember.id)),
+      ).toHaveLength(0)
+      expect(
+        await db
+          .select({ id: schema.session.id })
+          .from(schema.session)
+          .where(eq(schema.session.userId, deletableMember.id)),
+      ).toHaveLength(0)
+      expect(
+        await db
+          .select({ id: schema.account.id })
+          .from(schema.account)
+          .where(eq(schema.account.userId, deletableMember.id)),
+      ).toHaveLength(0)
+
+      const secondAdmin = await userService.createUser({
+        username: 'second_admin_del',
+        password: 'Password123!',
+        roleId: admin.id,
+        image: 'https://cdn.example.com/avatars/admin2.png',
+      })
+      deleteStorageObject.mockRejectedValueOnce(new Error('R2 offline'))
+      const deletedSecondAdmin = await userService.deleteUser({
+        id: secondAdmin.id,
+        actorUserId: onlyAdmin.id,
+      })
+      expect(deletedSecondAdmin).toEqual({ id: secondAdmin.id, deleted: true })
+
+      await expect(
+        userService.deleteUser({
+          id: 'missing-user',
+          actorUserId: onlyAdmin.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'NOT_FOUND',
+        status: 404,
+      })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('enforces user:manage permission and derives actorUserId from session on resetUserPasswordWithAuth, setUserStatusWithAuth, and deleteUserWithAuth', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+
+      const adminActor = await createAuthUser({
+        auth,
+        db,
+        username: 'admin_guard',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      await createAuthUser({
+        auth,
+        db,
+        username: 'member_guard',
+        password: 'Password123!',
+        roleId: user.id,
+      })
+      const targetUser = await createAuthUser({
+        auth,
+        db,
+        username: 'target_guard',
+        password: 'Password123!',
+        roleId: user.id,
+      })
+
+      async function signInHeaders(
+        username: string,
+        password = 'Password123!',
+      ) {
+        const response = await auth.handler(
+          new Request('http://localhost:3000/api/auth/sign-in/username', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+          }),
+        )
+        const cookie = extractCookieHeader(response.headers.get('set-cookie'))
+        return new Headers({ cookie })
+      }
+
+      await expect(
+        resetUserPasswordWithAuth(
+          new Headers(),
+          { id: targetUser.id, password: 'NewPassword123!' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'UNAUTHORIZED',
+        status: 401,
+      })
+      await expect(
+        setUserStatusWithAuth(
+          new Headers(),
+          { id: targetUser.id, status: 'disabled' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'UNAUTHORIZED',
+        status: 401,
+      })
+      await expect(
+        deleteUserWithAuth(new Headers(), { id: targetUser.id }, { db, auth }),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'UNAUTHORIZED',
+        status: 401,
+      })
+
+      const memberHeaders = await signInHeaders('member_guard')
+      await expect(
+        resetUserPasswordWithAuth(
+          memberHeaders,
+          { id: targetUser.id, password: 'NewPassword123!' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+      await expect(
+        setUserStatusWithAuth(
+          memberHeaders,
+          { id: targetUser.id, status: 'disabled' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+      await expect(
+        deleteUserWithAuth(memberHeaders, { id: targetUser.id }, { db, auth }),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      const adminHeaders = await signInHeaders('admin_guard')
+      await expect(
+        setUserStatusWithAuth(
+          adminHeaders,
+          { id: adminActor.id, status: 'disabled' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+        message: '不能禁用当前登录的本人账号',
+      })
+      await expect(
+        deleteUserWithAuth(adminHeaders, { id: adminActor.id }, { db, auth }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+        message: '不能删除当前登录的本人账号',
+      })
+
+      await resetUserPasswordWithAuth(
+        adminHeaders,
+        { id: targetUser.id, password: 'ChangedPass123!' },
+        { db, auth },
+      )
+      const disabled = await setUserStatusWithAuth(
+        adminHeaders,
+        { id: targetUser.id, status: 'disabled' },
+        { db, auth },
+      )
+      expect(disabled.status).toBe('disabled')
+
+      const deleted = await deleteUserWithAuth(
+        adminHeaders,
+        { id: targetUser.id },
+        { db, auth },
+      )
+      expect(deleted).toEqual({ id: targetUser.id, deleted: true })
     } finally {
       sqlite.close()
     }

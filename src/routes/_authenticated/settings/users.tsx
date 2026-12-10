@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { PlusIcon, SearchIcon, UsersIcon } from 'lucide-react'
+import { AlertCircleIcon, PlusIcon, SearchIcon, UsersIcon } from 'lucide-react'
 
-import { CreateUserDialog, EditUserDialog } from '#/components/user-form-dialog'
+import {
+  CreateUserDialog,
+  EditUserDialog,
+  getErrorMessage,
+} from '#/components/user-form-dialog'
+import {
+  DeleteUserDialog,
+  ResetPasswordDialog,
+} from '#/components/user-lifecycle-dialogs'
+import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -44,7 +53,11 @@ import {
 } from '#/components/ui/table'
 import { PERMISSIONS, hasPermission } from '#/lib/permissions'
 import type { PermissionSubject } from '#/lib/permissions'
-import { listAvailableRolesFn, listUsersFn } from '#/lib/user-management'
+import {
+  listAvailableRolesFn,
+  listUsersFn,
+  setUserStatusFn,
+} from '#/lib/user-management'
 import type { ListUsersResult, UserListItem } from '#/lib/user-management'
 import { DEFAULT_USER_PAGE_SIZE } from '#/lib/user-management-service'
 import { getUserInitials } from '#/lib/user-validation'
@@ -101,8 +114,13 @@ function UsersManagementPage() {
   const [selectedRoleId, setSelectedRoleId] = useState('all')
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [togglingUserId, setTogglingUserId] = useState<string | null>(null)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<UserListItem | null>(null)
+  const [resetPasswordUser, setResetPasswordUser] =
+    useState<UserListItem | null>(null)
+  const [deletingUser, setDeletingUser] = useState<UserListItem | null>(null)
   const requestIdRef = useRef(0)
 
   useEffect(() => {
@@ -135,6 +153,7 @@ function UsersManagementPage() {
     const requestId = ++requestIdRef.current
     setIsLoading(true)
     setLoadError(null)
+    setActionError(null)
 
     try {
       const result = await listUsersFn({
@@ -197,6 +216,40 @@ function UsersManagementPage() {
       roleId: selectedRoleId,
       page: nextPage,
     })
+  }
+
+  async function handleToggleUserStatus(target: UserListItem) {
+    if (togglingUserId) {
+      return
+    }
+    const nextStatus = target.status === 'active' ? 'disabled' : 'active'
+    setActionError(null)
+    setTogglingUserId(target.id)
+
+    try {
+      await setUserStatusFn({
+        data: {
+          id: target.id,
+          status: nextStatus,
+        },
+      })
+      await fetchUsers({
+        search: appliedSearch,
+        roleId: selectedRoleId,
+        page: usersResult.page,
+      })
+    } catch (error) {
+      setActionError(
+        getErrorMessage(
+          error,
+          nextStatus === 'disabled'
+            ? '禁用用户失败，请稍后重试'
+            : '启用用户失败，请稍后重试',
+        ),
+      )
+    } finally {
+      setTogglingUserId(null)
+    }
   }
 
   const hasActiveFilters = Boolean(appliedSearch) || selectedRoleId !== 'all'
@@ -279,6 +332,13 @@ function UsersManagementPage() {
             <p role="alert" className="text-sm text-destructive">
               {loadError}
             </p>
+          ) : null}
+
+          {actionError ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{actionError}</AlertDescription>
+            </Alert>
           ) : null}
 
           {usersResult.items.length === 0 ? (
@@ -368,14 +428,41 @@ function UsersManagementPage() {
                         {formatCreatedAt(item.createdAt)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingUser(item)}
-                        >
-                          编辑
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditingUser(item)}
+                          >
+                            编辑
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setResetPasswordUser(item)}
+                          >
+                            重置密码
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={togglingUserId === item.id}
+                            onClick={() => void handleToggleUserStatus(item)}
+                          >
+                            {item.status === 'active' ? '禁用' : '启用'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => setDeletingUser(item)}
+                          >
+                            删除
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -447,6 +534,44 @@ function UsersManagementPage() {
             page: usersResult.page,
           })
         }
+      />
+
+      <ResetPasswordDialog
+        user={resetPasswordUser}
+        open={resetPasswordUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetPasswordUser(null)
+          }
+        }}
+        onSuccess={() =>
+          fetchUsers({
+            search: appliedSearch,
+            roleId: selectedRoleId,
+            page: usersResult.page,
+          })
+        }
+      />
+
+      <DeleteUserDialog
+        user={deletingUser}
+        open={deletingUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingUser(null)
+          }
+        }}
+        onSuccess={() => {
+          const nextPage =
+            usersResult.items.length <= 1 && usersResult.page > 1
+              ? usersResult.page - 1
+              : usersResult.page
+          return fetchUsers({
+            search: appliedSearch,
+            roleId: selectedRoleId,
+            page: nextPage,
+          })
+        }}
       />
     </div>
   )

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { UseFormRegister, UseFormRegisterReturn } from 'react-hook-form'
+import type { UseFormRegisterReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
 
 import { AvatarUpload } from '#/components/avatar-upload'
@@ -50,7 +50,7 @@ function resolveDefaultRoleId(roles: Array<AvailableRoleOption>): string {
   return roles.find((role) => role.code === 'user')?.id ?? roles.at(0)?.id ?? ''
 }
 
-function getErrorMessage(error: unknown, fallback: string): string {
+export function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim()) {
     return error.message
   }
@@ -62,11 +62,11 @@ interface PasswordToggleInputProps {
   label: string
   placeholder: string
   autoComplete: string
-  registration: ReturnType<UseFormRegister<CreateUserFormValues>>
+  registration: UseFormRegisterReturn
   error?: { message?: string }
 }
 
-function PasswordToggleField({
+export function PasswordToggleField({
   id,
   label,
   placeholder,

@@ -15,6 +15,7 @@ import {
   optionalPhoneSchema,
   passwordSchema,
   requiredNameSchema,
+  userStatusSchema,
   usernameSchema,
 } from './user-validation.ts'
 
@@ -98,6 +99,27 @@ export interface UpdateUserInput {
   phone?: string | null
   roleId?: string
   image?: string | null
+}
+
+export interface ResetUserPasswordInput {
+  id: string
+  password: string
+}
+
+export interface SetUserStatusInput {
+  id: string
+  status: UserStatus
+  actorUserId?: string
+}
+
+export interface DeleteUserInput {
+  id: string
+  actorUserId?: string
+}
+
+export interface DeleteUserResult {
+  id: string
+  deleted: true
 }
 
 export interface UserManagementServiceDeps {
@@ -425,6 +447,24 @@ export function createUserManagementService(
     return total
   }
 
+  async function ensureNotLastActiveAdmin(
+    existing: UserListItem,
+  ): Promise<void> {
+    if (
+      existing.role?.code === SYSTEM_ROLE_CODES.ADMIN &&
+      existing.status === 'active'
+    ) {
+      const activeAdmins = await countActiveAdmins()
+      if (activeAdmins <= 1) {
+        throw new UserManagementError(
+          '系统至少需要保留一名活跃管理员',
+          'FORBIDDEN',
+          403,
+        )
+      }
+    }
+  }
+
   async function cleanupReplacedAvatar(
     previousImage: string | null,
     nextImage: string | null,
@@ -489,19 +529,8 @@ export function createUserManagementService(
     let nextRoleId = existing.role?.id ?? null
     if (input.roleId !== undefined) {
       const targetRole = await ensureBuiltInRole(input.roleId)
-      if (
-        existing.role?.code === SYSTEM_ROLE_CODES.ADMIN &&
-        existing.status === 'active' &&
-        targetRole.code !== SYSTEM_ROLE_CODES.ADMIN
-      ) {
-        const activeAdmins = await countActiveAdmins()
-        if (activeAdmins <= 1) {
-          throw new UserManagementError(
-            '系统至少需要保留一名活跃管理员',
-            'FORBIDDEN',
-            403,
-          )
-        }
+      if (targetRole.code !== SYSTEM_ROLE_CODES.ADMIN) {
+        await ensureNotLastActiveAdmin(existing)
       }
       nextRoleId = targetRole.id
     }
@@ -532,11 +561,130 @@ export function createUserManagementService(
     return updated
   }
 
+  async function revokeUserSessions(userId: string): Promise<void> {
+    if (deps.auth) {
+      const ctx = await deps.auth.$context
+      await ctx.internalAdapter.deleteUserSessions(userId)
+      return
+    }
+    await db.delete(schema.session).where(eq(schema.session.userId, userId))
+  }
+
+  async function resetUserPassword(
+    input: ResetUserPasswordInput,
+  ): Promise<void> {
+    if (!deps.auth) {
+      throw new Error('Auth instance is required to reset passwords')
+    }
+
+    const parsedPassword = passwordSchema.safeParse(input.password)
+    if (!parsedPassword.success) {
+      throw new UserManagementError(
+        parsedPassword.error.issues[0]?.message ?? '密码格式不正确',
+        'VALIDATION_ERROR',
+        400,
+      )
+    }
+
+    const existing = await getUserListItemById(input.id)
+    if (!existing) {
+      throw new UserManagementError('用户不存在', 'NOT_FOUND', 404)
+    }
+
+    const ctx = await deps.auth.$context
+    const passwordHash = await ctx.password.hash(parsedPassword.data)
+    if (await ctx.internalAdapter.findCredentialAccount(existing.id)) {
+      await ctx.internalAdapter.updatePassword(existing.id, passwordHash)
+    } else {
+      await ctx.internalAdapter.linkAccount({
+        userId: existing.id,
+        providerId: 'credential',
+        accountId: existing.id,
+        password: passwordHash,
+      })
+    }
+
+    await revokeUserSessions(existing.id)
+  }
+
+  async function setUserStatus(
+    input: SetUserStatusInput,
+  ): Promise<UserListItem> {
+    const parsedStatus = userStatusSchema.safeParse(input.status)
+    if (!parsedStatus.success) {
+      throw new UserManagementError(
+        parsedStatus.error.issues[0]?.message ?? '无效的用户状态',
+        'VALIDATION_ERROR',
+        400,
+      )
+    }
+
+    const existing = await getUserListItemById(input.id)
+    if (!existing) {
+      throw new UserManagementError('用户不存在', 'NOT_FOUND', 404)
+    }
+
+    if (parsedStatus.data === 'disabled') {
+      if (input.actorUserId && input.actorUserId === existing.id) {
+        throw new UserManagementError(
+          '不能禁用当前登录的本人账号',
+          'FORBIDDEN',
+          403,
+        )
+      }
+      await ensureNotLastActiveAdmin(existing)
+    }
+
+    await db
+      .update(schema.user)
+      .set({ status: parsedStatus.data })
+      .where(eq(schema.user.id, existing.id))
+
+    if (parsedStatus.data === 'disabled') {
+      await revokeUserSessions(existing.id)
+    }
+
+    const updated = await getUserListItemById(existing.id)
+    if (!updated) {
+      throw new UserManagementError('用户不存在', 'NOT_FOUND', 404)
+    }
+    return updated
+  }
+
+  async function deleteUser(input: DeleteUserInput): Promise<DeleteUserResult> {
+    const existing = await getUserListItemById(input.id)
+    if (!existing) {
+      throw new UserManagementError('用户不存在', 'NOT_FOUND', 404)
+    }
+
+    if (input.actorUserId && input.actorUserId === existing.id) {
+      throw new UserManagementError(
+        '不能删除当前登录的本人账号',
+        'FORBIDDEN',
+        403,
+      )
+    }
+    await ensureNotLastActiveAdmin(existing)
+
+    await revokeUserSessions(existing.id)
+    await db
+      .delete(schema.account)
+      .where(eq(schema.account.userId, existing.id))
+    await db.delete(schema.user).where(eq(schema.user.id, existing.id))
+
+    await cleanupReplacedAvatar(existing.image, null)
+
+    return { id: existing.id, deleted: true }
+  }
+
   return {
     listUsers,
     listAvailableRoles,
     createUser,
     updateUser,
+    resetUserPassword,
+    setUserStatus,
+    deleteUser,
   }
 }
 

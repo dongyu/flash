@@ -70,6 +70,10 @@ export const optionalPhoneSchema = z
 export const optionalImageSchema = z.string().trim().nullable().optional()
 
 export const roleIdSchema = z.string().trim().min(1, '请选择角色')
+export const userIdSchema = z.string().trim().min(1, '用户 ID 不能为空')
+export const userStatusSchema = z.enum(['active', 'disabled'], {
+  message: '无效的用户状态',
+})
 
 export const createUserPayloadSchema = z.object({
   username: usernameSchema,
@@ -97,15 +101,42 @@ export const editUserFormSchema = z.object({
 })
 
 export const updateUserPayloadSchema = z.object({
-  id: z.string().trim().min(1, '用户 ID 不能为空'),
+  id: userIdSchema,
   name: requiredNameSchema.optional(),
   phone: optionalPhoneSchema,
   roleId: roleIdSchema.optional(),
   image: optionalImageSchema,
 })
 
+export const resetUserPasswordFormSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, '请再次输入密码'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: '两次输入的密码不一致',
+    path: ['confirmPassword'],
+  })
+
+export const resetUserPasswordPayloadSchema = z.object({
+  id: userIdSchema,
+  password: passwordSchema,
+})
+
+export const setUserStatusPayloadSchema = z.object({
+  id: userIdSchema,
+  status: userStatusSchema,
+})
+
+export const deleteUserPayloadSchema = z.object({
+  id: userIdSchema,
+})
+
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
 export type EditUserFormValues = z.infer<typeof editUserFormSchema>
+export type ResetUserPasswordFormValues = z.infer<
+  typeof resetUserPasswordFormSchema
+>
 
 export function getUserInitials(
   name?: string | null,

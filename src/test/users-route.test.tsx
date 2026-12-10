@@ -35,6 +35,9 @@ const {
   listAvailableRolesFnMock,
   createUserFnMock,
   updateUserFnMock,
+  resetUserPasswordFnMock,
+  setUserStatusFnMock,
+  deleteUserFnMock,
 } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
   getSidebarDefaultOpenMock: vi.fn(),
@@ -44,6 +47,9 @@ const {
   listAvailableRolesFnMock: vi.fn(),
   createUserFnMock: vi.fn(),
   updateUserFnMock: vi.fn(),
+  resetUserPasswordFnMock: vi.fn(),
+  setUserStatusFnMock: vi.fn(),
+  deleteUserFnMock: vi.fn(),
 }))
 
 vi.mock('#/lib/auth-session', () => ({
@@ -68,6 +74,9 @@ vi.mock('#/lib/user-management', () => ({
   listAvailableRolesFn: listAvailableRolesFnMock,
   createUserFn: createUserFnMock,
   updateUserFn: updateUserFnMock,
+  resetUserPasswordFn: resetUserPasswordFnMock,
+  setUserStatusFn: setUserStatusFnMock,
+  deleteUserFn: deleteUserFnMock,
 }))
 
 const originalMatchMedia = window.matchMedia
@@ -251,6 +260,9 @@ beforeEach(() => {
   listAvailableRolesFnMock.mockReset()
   createUserFnMock.mockReset()
   updateUserFnMock.mockReset()
+  resetUserPasswordFnMock.mockReset()
+  setUserStatusFnMock.mockReset()
+  deleteUserFnMock.mockReset()
 
   getServerSessionMock.mockResolvedValue({ user: adminSessionUser })
   getSidebarDefaultOpenMock.mockResolvedValue(true)
@@ -694,5 +706,230 @@ describe('/settings/users route and user table', () => {
       await within(dialog).findByText('系统至少需要保留一名活跃管理员'),
     ).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('validates and submits the reset password dialog and surfaces server errors', async () => {
+    const user = userEvent.setup()
+    listUsersFnMock
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+    resetUserPasswordFnMock
+      .mockRejectedValueOnce(new Error('密码重置服务暂不可用'))
+      .mockResolvedValueOnce({ reset: true })
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    const table = await screen.findByRole('table')
+    const bobRow = within(table).getAllByRole('row')[2]
+    await user.click(within(bobRow).getByRole('button', { name: '重置密码' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: '重置密码' }),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(/bob/)).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '确认重置' }))
+    expect(await within(dialog).findByText('请输入密码')).toBeInTheDocument()
+    expect(within(dialog).getByText('请再次输入密码')).toBeInTheDocument()
+    expect(resetUserPasswordFnMock).not.toHaveBeenCalled()
+
+    await user.type(within(dialog).getByLabelText('新密码'), 'short')
+    await user.type(within(dialog).getByLabelText('确认新密码'), 'mismatch')
+    await user.click(within(dialog).getByRole('button', { name: '确认重置' }))
+    expect(
+      await within(dialog).findByText('密码长度至少为 8 个字符'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('两次输入的密码不一致')).toBeInTheDocument()
+    expect(resetUserPasswordFnMock).not.toHaveBeenCalled()
+
+    await user.clear(within(dialog).getByLabelText('新密码'))
+    await user.type(within(dialog).getByLabelText('新密码'), 'NewPassword123')
+    await user.clear(within(dialog).getByLabelText('确认新密码'))
+    await user.type(
+      within(dialog).getByLabelText('确认新密码'),
+      'NewPassword123',
+    )
+    await user.click(within(dialog).getByRole('button', { name: '确认重置' }))
+
+    expect(
+      await within(dialog).findByText('密码重置服务暂不可用'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '确认重置' }))
+
+    await waitFor(() => {
+      expect(resetUserPasswordFnMock).toHaveBeenLastCalledWith({
+        data: {
+          id: 'u-2',
+          password: 'NewPassword123',
+        },
+      })
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(listUsersFnMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('toggles user active/disabled status, refreshes list, and displays clear error alert when blocked by guardrails', async () => {
+    const user = userEvent.setup()
+    const enabledBob: UserListItem = { ...sampleUsers[1], status: 'active' }
+
+    listUsersFnMock
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+      .mockResolvedValueOnce(makeUsersResponse([sampleUsers[0], enabledBob]))
+    setUserStatusFnMock
+      .mockRejectedValueOnce(new Error('系统至少需要保留一名活跃管理员'))
+      .mockResolvedValueOnce(enabledBob)
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    const table = await screen.findByRole('table')
+    const rows = within(table).getAllByRole('row')
+    const demoRow = rows[1]
+    const bobRow = rows[2]
+
+    await user.click(within(demoRow).getByRole('button', { name: '禁用' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '系统至少需要保留一名活跃管理员',
+    )
+    expect(setUserStatusFnMock).toHaveBeenCalledWith({
+      data: { id: 'u-1', status: 'disabled' },
+    })
+
+    await user.click(within(bobRow).getByRole('button', { name: '启用' }))
+
+    await waitFor(() => {
+      expect(setUserStatusFnMock).toHaveBeenLastCalledWith({
+        data: { id: 'u-2', status: 'active' },
+      })
+    })
+    await waitFor(() => {
+      expect(
+        within(
+          within(screen.getByRole('table')).getAllByRole('row')[2],
+        ).getByText('正常'),
+      ).toBeInTheDocument()
+    })
+    expect(
+      within(
+        within(screen.getByRole('table')).getAllByRole('row')[2],
+      ).getByRole('button', { name: '禁用' }),
+    ).toBeInTheDocument()
+  })
+
+  it('requires AlertDialog confirmation before deleting a user, surfaces guardrail errors, and refreshes list', async () => {
+    const user = userEvent.setup()
+
+    listUsersFnMock
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+      .mockResolvedValueOnce(makeUsersResponse([sampleUsers[0]]))
+    deleteUserFnMock
+      .mockRejectedValueOnce(new Error('不能删除当前登录的本人账号'))
+      .mockResolvedValueOnce({ id: 'u-2', deleted: true })
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    const table = await screen.findByRole('table')
+    const demoRow = within(table).getAllByRole('row')[1]
+    await user.click(within(demoRow).getByRole('button', { name: '删除' }))
+
+    const cancelAlertDialog = await screen.findByRole('alertdialog')
+    expect(
+      within(cancelAlertDialog).getByText(/Demo Admin/),
+    ).toBeInTheDocument()
+    await user.click(
+      within(cancelAlertDialog).getByRole('button', { name: '取消' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(deleteUserFnMock).not.toHaveBeenCalled()
+
+    await user.click(within(demoRow).getByRole('button', { name: '删除' }))
+    const blockedDialog = await screen.findByRole('alertdialog')
+    await user.click(
+      within(blockedDialog).getByRole('button', { name: '确认删除' }),
+    )
+
+    expect(
+      await within(blockedDialog).findByText('不能删除当前登录的本人账号'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+    await user.click(
+      within(blockedDialog).getByRole('button', { name: '取消' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    const bobRow = within(screen.getByRole('table')).getAllByRole('row')[2]
+    await user.click(within(bobRow).getByRole('button', { name: '删除' }))
+    const deleteBobDialog = await screen.findByRole('alertdialog')
+    await user.click(
+      within(deleteBobDialog).getByRole('button', { name: '确认删除' }),
+    )
+
+    await waitFor(() => {
+      expect(deleteUserFnMock).toHaveBeenLastCalledWith({
+        data: { id: 'u-2' },
+      })
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(screen.queryByText('Bob Zhang')).not.toBeInTheDocument()
+  })
+
+  it('navigates back to the previous page when deleting the last item on page > 1', async () => {
+    const user = userEvent.setup()
+
+    listUsersFnMock
+      .mockResolvedValueOnce(
+        makeUsersResponse(sampleUsers, { total: 11, page: 1, totalPages: 2 }),
+      )
+      .mockResolvedValueOnce(
+        makeUsersResponse([sampleUsers[1]], {
+          total: 11,
+          page: 2,
+          totalPages: 2,
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeUsersResponse(sampleUsers, { total: 10, page: 1, totalPages: 1 }),
+      )
+    deleteUserFnMock.mockResolvedValueOnce({ id: 'u-2', deleted: true })
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    await screen.findByRole('table')
+    await user.click(screen.getByRole('button', { name: '下一页' }))
+    await waitFor(() => {
+      expect(screen.getByText('第 2 / 2 页，共 11 条')).toBeInTheDocument()
+    })
+
+    const bobRow = within(screen.getByRole('table')).getAllByRole('row')[1]
+    await user.click(within(bobRow).getByRole('button', { name: '删除' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: '确认删除' }))
+
+    await waitFor(() => {
+      expect(listUsersFnMock).toHaveBeenLastCalledWith({
+        data: {
+          search: undefined,
+          roleId: undefined,
+          page: 1,
+          pageSize: 10,
+        },
+      })
+    })
   })
 })

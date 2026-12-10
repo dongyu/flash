@@ -5,22 +5,33 @@ import { z } from 'zod'
 import type {
   AvailableRoleOption,
   CreateUserInput,
+  DeleteUserInput,
+  DeleteUserResult,
   ListUsersQuery,
   ListUsersResult,
+  ResetUserPasswordInput,
+  SetUserStatusInput,
   UpdateUserInput,
   UserListItem,
   UserRoleSummary,
 } from '#/lib/user-management-service'
 import {
   createUserPayloadSchema,
+  deleteUserPayloadSchema,
+  resetUserPasswordPayloadSchema,
+  setUserStatusPayloadSchema,
   updateUserPayloadSchema,
 } from '#/lib/user-validation'
 
 export type {
   AvailableRoleOption,
   CreateUserInput,
+  DeleteUserInput,
+  DeleteUserResult,
   ListUsersQuery,
   ListUsersResult,
+  ResetUserPasswordInput,
+  SetUserStatusInput,
   UpdateUserInput,
   UserListItem,
   UserRoleSummary,
@@ -88,5 +99,55 @@ export const updateUserFn = createServerFn({ method: 'POST' })
         ],
       )
       return updateUserWithAuth(getRequestHeaders(), data)
+    }),
+  )
+
+export const resetUserPasswordFn = createServerFn({ method: 'POST' })
+  .validator((input: ResetUserPasswordInput): ResetUserPasswordInput => {
+    return resetUserPasswordPayloadSchema.parse(input)
+  })
+  .handler(async ({ data }): Promise<{ reset: true }> =>
+    Sentry.startSpan({ name: 'users.resetPassword' }, async () => {
+      const [{ getRequestHeaders }, { resetUserPasswordWithAuth }] =
+        await Promise.all([
+          import('@tanstack/react-start/server'),
+          import('#/lib/user-management.server'),
+        ])
+      return resetUserPasswordWithAuth(getRequestHeaders(), data)
+    }),
+  )
+
+export type ClientSetUserStatusInput = Omit<SetUserStatusInput, 'actorUserId'>
+
+export const setUserStatusFn = createServerFn({ method: 'POST' })
+  .validator((input: ClientSetUserStatusInput): ClientSetUserStatusInput => {
+    return setUserStatusPayloadSchema.parse(input)
+  })
+  .handler(async ({ data }): Promise<UserListItem> =>
+    Sentry.startSpan({ name: 'users.setStatus' }, async () => {
+      const [{ getRequestHeaders }, { setUserStatusWithAuth }] =
+        await Promise.all([
+          import('@tanstack/react-start/server'),
+          import('#/lib/user-management.server'),
+        ])
+      return setUserStatusWithAuth(getRequestHeaders(), data)
+    }),
+  )
+
+export type ClientDeleteUserInput = Omit<DeleteUserInput, 'actorUserId'>
+
+export const deleteUserFn = createServerFn({ method: 'POST' })
+  .validator((input: ClientDeleteUserInput): ClientDeleteUserInput => {
+    return deleteUserPayloadSchema.parse(input)
+  })
+  .handler(async ({ data }): Promise<DeleteUserResult> =>
+    Sentry.startSpan({ name: 'users.delete' }, async () => {
+      const [{ getRequestHeaders }, { deleteUserWithAuth }] = await Promise.all(
+        [
+          import('@tanstack/react-start/server'),
+          import('#/lib/user-management.server'),
+        ],
+      )
+      return deleteUserWithAuth(getRequestHeaders(), data)
     }),
   )
