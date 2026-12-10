@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import {
   createFileRoute,
   redirect,
@@ -208,7 +208,6 @@ function UsersManagementPage() {
   }
 
   const isLoading = isRouterLoading || isRefreshing
-  const watchedRoleId = filterForm.watch('roleId')
   const { errors: filterErrors } = filterForm.formState
 
   const roleSelectItems = [
@@ -257,9 +256,7 @@ function UsersManagementPage() {
     })
   }
 
-  function handleRoleChange(nextValue: string | null) {
-    const nextRoleId = nextValue ?? 'all'
-    filterForm.setValue('roleId', nextRoleId, { shouldDirty: true })
+  function handleRoleChange(nextRoleId: string) {
     void navigateOrRefresh({
       search: filterForm.getValues('search'),
       roleId: nextRoleId,
@@ -309,41 +306,57 @@ function UsersManagementPage() {
             onSubmit={filterForm.handleSubmit(onSearchSubmit)}
             className="flex flex-1 flex-wrap items-center gap-2"
           >
-            <InputGroup className="w-full sm:max-w-xs">
-              <InputGroupAddon>
-                <SearchIcon />
-              </InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                placeholder="搜索账号、昵称或手机号"
-                aria-label="搜索用户"
-                aria-invalid={!!filterErrors.search}
-                aria-describedby={
-                  filterErrors.search ? 'users-search-error' : undefined
-                }
-                {...filterForm.register('search')}
-              />
-            </InputGroup>
+            <Controller
+              control={filterForm.control}
+              name="search"
+              render={({ field, fieldState }) => (
+                <InputGroup className="w-full sm:max-w-xs">
+                  <InputGroupAddon>
+                    <SearchIcon />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
+                    placeholder="搜索账号、昵称或手机号"
+                    aria-label="搜索用户"
+                    aria-invalid={!!fieldState.error}
+                    aria-describedby={
+                      fieldState.error ? 'users-search-error' : undefined
+                    }
+                    {...field}
+                  />
+                </InputGroup>
+              )}
+            />
             <Button type="submit" variant="outline" disabled={isLoading}>
               搜索
             </Button>
-            <Select
-              value={watchedRoleId}
-              onValueChange={handleRoleChange}
-              items={roleSelectItems}
-            >
-              <SelectTrigger aria-label="角色筛选" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部角色</SelectItem>
-                {roles.map((role) => (
-                  <SelectItem key={role.id} value={role.id}>
-                    {role.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Controller
+              control={filterForm.control}
+              name="roleId"
+              render={({ field }) => (
+                <Select
+                  value={field.value}
+                  onValueChange={(nextValue) => {
+                    const nextRoleId = nextValue ?? 'all'
+                    field.onChange(nextRoleId)
+                    handleRoleChange(nextRoleId)
+                  }}
+                  items={roleSelectItems}
+                >
+                  <SelectTrigger aria-label="角色筛选" className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">全部角色</SelectItem>
+                    {roles.map((role) => (
+                      <SelectItem key={role.id} value={role.id}>
+                        {role.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
             {hasActiveFilters ? (
               <Button
                 type="button"

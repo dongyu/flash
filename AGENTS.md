@@ -20,7 +20,7 @@ Code itself is the best comment: if code needs comments, refactor naming or stru
 
 ## Forms
 
-Manage all forms—including list search and filter forms—with React Hook Form and Zod (`react-hook-form` + `@hookform/resolvers/zod`), and sync list search, filter, and pagination state with URL query params via TanStack Router (`validateSearch`).
+Manage all forms—including list search and filter forms—with React Hook Form and Zod (`react-hook-form` + `@hookform/resolvers/zod`), register fields using `<Controller>` from `react-hook-form`, and sync list search, filter, and pagination state with URL query params via TanStack Router (`validateSearch`).
 
 ## Agent skills
 

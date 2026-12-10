@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { UseFormRegisterReturn } from 'react-hook-form'
-import { useForm } from 'react-hook-form'
+import type { Control, FieldPath, FieldValues } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { AvatarUpload } from '#/components/avatar-upload'
 import { PasswordToggleField } from '#/components/password-toggle-field'
@@ -46,18 +46,14 @@ function resolveDefaultRoleId(roles: Array<AvailableRoleOption>): string {
   return roles.find((role) => role.code === 'user')?.id ?? roles.at(0)?.id ?? ''
 }
 
-interface SharedProfileFieldsProps {
+interface SharedProfileFieldsProps<TFieldValues extends FieldValues> {
   idPrefix: string
-  image: string | null | undefined
-  onImageChange: (nextUrl: string | null) => void
-  nameRegistration: UseFormRegisterReturn<'name'>
-  phoneRegistration: UseFormRegisterReturn<'phone'>
-  roleId: string
-  onRoleChange: (nextRoleId: string) => void
-  errors: {
-    name?: { message?: string }
-    phone?: { message?: string }
-    roleId?: { message?: string }
+  control: Control<TFieldValues>
+  fieldNames: {
+    image: FieldPath<TFieldValues>
+    name: FieldPath<TFieldValues>
+    phone: FieldPath<TFieldValues>
+    roleId: FieldPath<TFieldValues>
   }
   roles: Array<AvailableRoleOption>
   namePlaceholder: string
@@ -67,22 +63,17 @@ interface SharedProfileFieldsProps {
   onUploadingChange: (uploading: boolean) => void
 }
 
-function SharedProfileFields({
+function SharedProfileFields<TFieldValues extends FieldValues>({
   idPrefix,
-  image,
-  onImageChange,
-  nameRegistration,
-  phoneRegistration,
-  roleId,
-  onRoleChange,
-  errors,
+  control,
+  fieldNames,
   roles,
   namePlaceholder,
   previewName,
   previewUsername,
   disabled,
   onUploadingChange,
-}: SharedProfileFieldsProps) {
+}: SharedProfileFieldsProps<TFieldValues>) {
   const roleItems = roles.map((role) => ({
     value: role.id,
     label: role.name,
@@ -90,72 +81,115 @@ function SharedProfileFields({
 
   return (
     <>
-      <Field>
-        <FieldLabel>头像</FieldLabel>
-        <AvatarUpload
-          value={image ?? null}
-          onChange={onImageChange}
-          name={previewName}
-          username={previewUsername}
-          disabled={disabled}
-          onUploadingChange={onUploadingChange}
-        />
-      </Field>
+      <Controller
+        control={control}
+        name={fieldNames.image}
+        render={({ field }) => (
+          <Field>
+            <FieldLabel>头像</FieldLabel>
+            <AvatarUpload
+              value={typeof field.value === 'string' ? field.value : null}
+              onChange={(nextUrl) => field.onChange(nextUrl)}
+              name={previewName}
+              username={previewUsername}
+              disabled={disabled}
+              onUploadingChange={onUploadingChange}
+            />
+          </Field>
+        )}
+      />
 
-      <Field data-invalid={!!errors.name}>
-        <FieldLabel htmlFor={`${idPrefix}-name`}>昵称</FieldLabel>
-        <Input
-          id={`${idPrefix}-name`}
-          type="text"
-          placeholder={namePlaceholder}
-          aria-invalid={!!errors.name}
-          aria-describedby={errors.name ? `${idPrefix}-name-error` : undefined}
-          {...nameRegistration}
-        />
-        <FieldError id={`${idPrefix}-name-error`} errors={[errors.name]} />
-      </Field>
+      <Controller
+        control={control}
+        name={fieldNames.name}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={!!fieldState.error}>
+            <FieldLabel htmlFor={`${idPrefix}-name`}>昵称</FieldLabel>
+            <Input
+              id={`${idPrefix}-name`}
+              type="text"
+              placeholder={namePlaceholder}
+              aria-invalid={!!fieldState.error}
+              aria-describedby={
+                fieldState.error ? `${idPrefix}-name-error` : undefined
+              }
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onChange={field.onChange}
+            />
+            <FieldError
+              id={`${idPrefix}-name-error`}
+              errors={[fieldState.error]}
+            />
+          </Field>
+        )}
+      />
 
-      <Field data-invalid={!!errors.phone}>
-        <FieldLabel htmlFor={`${idPrefix}-phone`}>手机号</FieldLabel>
-        <Input
-          id={`${idPrefix}-phone`}
-          type="tel"
-          placeholder="选填，11 位中国大陆手机号"
-          aria-invalid={!!errors.phone}
-          aria-describedby={
-            errors.phone ? `${idPrefix}-phone-error` : undefined
-          }
-          {...phoneRegistration}
-        />
-        <FieldError id={`${idPrefix}-phone-error`} errors={[errors.phone]} />
-      </Field>
+      <Controller
+        control={control}
+        name={fieldNames.phone}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={!!fieldState.error}>
+            <FieldLabel htmlFor={`${idPrefix}-phone`}>手机号</FieldLabel>
+            <Input
+              id={`${idPrefix}-phone`}
+              type="tel"
+              placeholder="选填，11 位中国大陆手机号"
+              aria-invalid={!!fieldState.error}
+              aria-describedby={
+                fieldState.error ? `${idPrefix}-phone-error` : undefined
+              }
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onChange={field.onChange}
+            />
+            <FieldError
+              id={`${idPrefix}-phone-error`}
+              errors={[fieldState.error]}
+            />
+          </Field>
+        )}
+      />
 
-      <Field data-invalid={!!errors.roleId}>
-        <FieldLabel htmlFor={`${idPrefix}-role`}>角色</FieldLabel>
-        <Select
-          value={roleId}
-          onValueChange={(nextValue) => onRoleChange(nextValue ?? '')}
-          items={roleItems}
-          disabled={disabled}
-        >
-          <SelectTrigger
-            id={`${idPrefix}-role`}
-            aria-label="角色"
-            aria-invalid={!!errors.roleId}
-            className="w-full"
-          >
-            <SelectValue placeholder="请选择角色" />
-          </SelectTrigger>
-          <SelectContent>
-            {roles.map((role) => (
-              <SelectItem key={role.id} value={role.id}>
-                {role.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldError id={`${idPrefix}-role-error`} errors={[errors.roleId]} />
-      </Field>
+      <Controller
+        control={control}
+        name={fieldNames.roleId}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={!!fieldState.error}>
+            <FieldLabel htmlFor={`${idPrefix}-role`}>角色</FieldLabel>
+            <Select
+              value={typeof field.value === 'string' ? field.value : ''}
+              onValueChange={(nextValue) => field.onChange(nextValue ?? '')}
+              items={roleItems}
+              disabled={disabled}
+            >
+              <SelectTrigger
+                id={`${idPrefix}-role`}
+                aria-label="角色"
+                aria-invalid={!!fieldState.error}
+                className="w-full"
+              >
+                <SelectValue placeholder="请选择角色" />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldError
+              id={`${idPrefix}-role-error`}
+              errors={[fieldState.error]}
+            />
+          </Field>
+        )}
+      />
     </>
   )
 }
@@ -178,12 +212,10 @@ export function CreateUserDialog({
   const defaultRoleId = resolveDefaultRoleId(roles)
 
   const {
-    register,
+    control,
     handleSubmit,
     reset,
-    setValue,
-    watch,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserFormSchema),
     mode: 'onSubmit',
@@ -215,10 +247,8 @@ export function CreateUserDialog({
     }
   }, [open, defaultRoleId, reset])
 
-  const watchedName = watch('name')
-  const watchedUsername = watch('username')
-  const watchedImage = watch('image')
-  const watchedRoleId = watch('roleId')
+  const watchedName = useWatch({ control, name: 'name' })
+  const watchedUsername = useWatch({ control, name: 'username' })
 
   async function onSubmit(values: CreateUserFormValues) {
     if (isSubmitting || isUploadingAvatar) {
@@ -256,32 +286,38 @@ export function CreateUserDialog({
 
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <FieldGroup className="gap-4">
-            <Field data-invalid={!!errors.username}>
-              <FieldLabel htmlFor="create-username">账号</FieldLabel>
-              <Input
-                id="create-username"
-                type="text"
-                autoComplete="off"
-                placeholder="3-30 位字母、数字、下划线或点号"
-                aria-invalid={!!errors.username}
-                aria-describedby={
-                  errors.username ? 'create-username-error' : undefined
-                }
-                {...register('username')}
-              />
-              <FieldError
-                id="create-username-error"
-                errors={[errors.username]}
-              />
-            </Field>
+            <Controller
+              control={control}
+              name="username"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={!!fieldState.error}>
+                  <FieldLabel htmlFor="create-username">账号</FieldLabel>
+                  <Input
+                    id="create-username"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="3-30 位字母、数字、下划线或点号"
+                    aria-invalid={!!fieldState.error}
+                    aria-describedby={
+                      fieldState.error ? 'create-username-error' : undefined
+                    }
+                    {...field}
+                  />
+                  <FieldError
+                    id="create-username-error"
+                    errors={[fieldState.error]}
+                  />
+                </Field>
+              )}
+            />
 
             <PasswordToggleField
               id="create-password"
               label="密码"
               placeholder="至少 8 位字符"
               autoComplete="new-password"
-              registration={register('password')}
-              error={errors.password}
+              control={control}
+              name="password"
             />
 
             <PasswordToggleField
@@ -289,26 +325,18 @@ export function CreateUserDialog({
               label="确认密码"
               placeholder="请再次输入密码"
               autoComplete="new-password"
-              registration={register('confirmPassword')}
-              error={errors.confirmPassword}
+              control={control}
+              name="confirmPassword"
             />
 
             <SharedProfileFields
               idPrefix="create"
-              image={watchedImage}
-              onImageChange={(nextUrl) =>
-                setValue('image', nextUrl, { shouldDirty: true })
-              }
-              nameRegistration={register('name')}
-              phoneRegistration={register('phone')}
-              roleId={watchedRoleId}
-              onRoleChange={(nextRoleId) =>
-                setValue('roleId', nextRoleId, { shouldValidate: true })
-              }
-              errors={{
-                name: errors.name,
-                phone: errors.phone,
-                roleId: errors.roleId,
+              control={control}
+              fieldNames={{
+                image: 'image',
+                name: 'name',
+                phone: 'phone',
+                roleId: 'roleId',
               }}
               roles={roles}
               namePlaceholder="选填，留空时默认使用账号"
@@ -371,12 +399,10 @@ export function EditUserDialog({
   const defaultRoleId = resolveDefaultRoleId(roles)
 
   const {
-    register,
+    control,
     handleSubmit,
     reset,
-    setValue,
-    watch,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserFormSchema),
     mode: 'onSubmit',
@@ -402,9 +428,7 @@ export function EditUserDialog({
     }
   }, [open, user, defaultRoleId, reset])
 
-  const watchedName = watch('name')
-  const watchedImage = watch('image')
-  const watchedRoleId = watch('roleId')
+  const watchedName = useWatch({ control, name: 'name' })
 
   async function onSubmit(values: EditUserFormValues) {
     if (!user || isSubmitting || isUploadingAvatar) {
@@ -454,20 +478,12 @@ export function EditUserDialog({
 
             <SharedProfileFields
               idPrefix="edit"
-              image={watchedImage}
-              onImageChange={(nextUrl) =>
-                setValue('image', nextUrl, { shouldDirty: true })
-              }
-              nameRegistration={register('name')}
-              phoneRegistration={register('phone')}
-              roleId={watchedRoleId}
-              onRoleChange={(nextRoleId) =>
-                setValue('roleId', nextRoleId, { shouldValidate: true })
-              }
-              errors={{
-                name: errors.name,
-                phone: errors.phone,
-                roleId: errors.roleId,
+              control={control}
+              fieldNames={{
+                image: 'image',
+                name: 'name',
+                phone: 'phone',
+                roleId: 'roleId',
               }}
               roles={roles}
               namePlaceholder="请输入昵称"

@@ -51,10 +51,10 @@ export function ResetPasswordDialog({
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
-    register,
+    control,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<ResetUserPasswordFormValues>({
     resolver: zodResolver(resetUserPasswordFormSchema),
     mode: 'onSubmit',
@@ -113,8 +113,8 @@ export function ResetPasswordDialog({
               label="新密码"
               placeholder="至少 8 位字符"
               autoComplete="new-password"
-              registration={register('password')}
-              error={errors.password}
+              control={control}
+              name="password"
             />
 
             <PasswordToggleField
@@ -122,8 +122,8 @@ export function ResetPasswordDialog({
               label="确认新密码"
               placeholder="请再次输入新密码"
               autoComplete="new-password"
-              registration={register('confirmPassword')}
-              error={errors.confirmPassword}
+              control={control}
+              name="confirmPassword"
             />
 
             {serverError ? <FieldError>{serverError}</FieldError> : null}

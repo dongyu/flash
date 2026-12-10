@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
-import type { UseFormRegisterReturn } from 'react-hook-form'
+import { Controller } from 'react-hook-form'
+import type { Control, FieldPath, FieldValues } from 'react-hook-form'
 
 import { Field, FieldError, FieldLabel } from '#/components/ui/field'
 import {
@@ -10,60 +11,81 @@ import {
   InputGroupInput,
 } from '#/components/ui/input-group'
 
-export interface PasswordToggleFieldProps {
+export interface PasswordToggleFieldProps<
+  TFieldValues extends FieldValues = FieldValues,
+  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
+> {
   id: string
   label: string
   placeholder: string
   autoComplete: string
-  registration: UseFormRegisterReturn
-  error?: { message?: string }
+  control: Control<TFieldValues>
+  name: TName
   disabled?: boolean
+  onValueChange?: () => void
 }
 
-export function PasswordToggleField({
+export function PasswordToggleField<
+  TFieldValues extends FieldValues = FieldValues,
+  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
+>({
   id,
   label,
   placeholder,
   autoComplete,
-  registration,
-  error,
+  control,
+  name,
   disabled,
-}: PasswordToggleFieldProps) {
+  onValueChange,
+}: PasswordToggleFieldProps<TFieldValues, TName>) {
   const [visible, setVisible] = useState(false)
 
   return (
-    <Field data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <InputGroup>
-        <InputGroupInput
-          id={id}
-          type={visible ? 'text' : 'password'}
-          autoComplete={autoComplete}
-          placeholder={placeholder}
-          disabled={disabled}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          {...registration}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            type="button"
-            size="icon-xs"
-            disabled={disabled}
-            aria-label={visible ? `隐藏${label}` : `显示${label}`}
-            aria-pressed={visible}
-            aria-controls={id}
-            onClick={() => setVisible((prev) => !prev)}
-          >
-            {visible ? (
-              <EyeOff className="size-4" aria-hidden="true" />
-            ) : (
-              <Eye className="size-4" aria-hidden="true" />
-            )}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-      <FieldError id={`${id}-error`} errors={[error]} />
-    </Field>
+    <Controller
+      control={control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <Field data-invalid={!!fieldState.error}>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <InputGroup>
+            <InputGroupInput
+              id={id}
+              type={visible ? 'text' : 'password'}
+              autoComplete={autoComplete}
+              placeholder={placeholder}
+              disabled={disabled}
+              aria-invalid={!!fieldState.error}
+              aria-describedby={fieldState.error ? `${id}-error` : undefined}
+              name={field.name}
+              ref={field.ref}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onBlur={field.onBlur}
+              onChange={(event) => {
+                onValueChange?.()
+                field.onChange(event)
+              }}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                type="button"
+                size="icon-xs"
+                disabled={disabled}
+                aria-label={visible ? `隐藏${label}` : `显示${label}`}
+                aria-pressed={visible}
+                aria-controls={id}
+                onClick={() => setVisible((prev) => !prev)}
+              >
+                {visible ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+          <FieldError id={`${id}-error`} errors={[fieldState.error]} />
+        </Field>
+      )}
+    />
   )
 }

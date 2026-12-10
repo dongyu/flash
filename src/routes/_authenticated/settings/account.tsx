@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { AvatarUpload } from '#/components/avatar-upload'
 import { PasswordToggleField } from '#/components/password-toggle-field'
@@ -78,12 +78,12 @@ function AccountSettingsPage() {
     },
   })
 
-  const watchedName = profileForm.watch('name')
-  const watchedImage = profileForm.watch('image')
-  const { errors: profileErrors, isSubmitting: isProfileSubmitting } =
-    profileForm.formState
-  const { errors: passwordErrors, isSubmitting: isPasswordSubmitting } =
-    passwordForm.formState
+  const watchedName = useWatch({
+    control: profileForm.control,
+    name: 'name',
+  })
+  const { isSubmitting: isProfileSubmitting } = profileForm.formState
+  const { isSubmitting: isPasswordSubmitting } = passwordForm.formState
 
   async function onSubmitProfile(values: AccountProfileFormValues) {
     if (!canManageAccount || isUploadingAvatar) {
@@ -185,64 +185,90 @@ function AccountSettingsPage() {
               </Field>
             </div>
 
-            <Field>
-              <FieldLabel>头像</FieldLabel>
-              <AvatarUpload
-                value={watchedImage ?? null}
-                onChange={(nextUrl) => {
-                  setProfileSuccess(null)
-                  profileForm.setValue('image', nextUrl, {
-                    shouldDirty: true,
-                  })
-                }}
-                name={watchedName}
-                username={user.username}
-                disabled={!canManageAccount || isProfileSubmitting}
-                onUploadingChange={setIsUploadingAvatar}
-              />
-            </Field>
+            <Controller
+              control={profileForm.control}
+              name="image"
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel>头像</FieldLabel>
+                  <AvatarUpload
+                    value={field.value ?? null}
+                    onChange={(nextUrl) => {
+                      setProfileSuccess(null)
+                      field.onChange(nextUrl)
+                    }}
+                    name={watchedName}
+                    username={user.username}
+                    disabled={!canManageAccount || isProfileSubmitting}
+                    onUploadingChange={setIsUploadingAvatar}
+                  />
+                </Field>
+              )}
+            />
 
-            <Field data-invalid={!!profileErrors.name}>
-              <FieldLabel htmlFor="account-name">昵称</FieldLabel>
-              <Input
-                id="account-name"
-                type="text"
-                placeholder="请输入昵称"
-                disabled={!canManageAccount || isProfileSubmitting}
-                aria-invalid={!!profileErrors.name}
-                aria-describedby={
-                  profileErrors.name ? 'account-name-error' : undefined
-                }
-                {...profileForm.register('name', {
-                  onChange: () => setProfileSuccess(null),
-                })}
-              />
-              <FieldError
-                id="account-name-error"
-                errors={[profileErrors.name]}
-              />
-            </Field>
+            <Controller
+              control={profileForm.control}
+              name="name"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={!!fieldState.error}>
+                  <FieldLabel htmlFor="account-name">昵称</FieldLabel>
+                  <Input
+                    id="account-name"
+                    type="text"
+                    placeholder="请输入昵称"
+                    disabled={!canManageAccount || isProfileSubmitting}
+                    aria-invalid={!!fieldState.error}
+                    aria-describedby={
+                      fieldState.error ? 'account-name-error' : undefined
+                    }
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={field.value}
+                    onChange={(event) => {
+                      setProfileSuccess(null)
+                      field.onChange(event)
+                    }}
+                  />
+                  <FieldError
+                    id="account-name-error"
+                    errors={[fieldState.error]}
+                  />
+                </Field>
+              )}
+            />
 
-            <Field data-invalid={!!profileErrors.phone}>
-              <FieldLabel htmlFor="account-phone">手机号</FieldLabel>
-              <Input
-                id="account-phone"
-                type="tel"
-                placeholder="选填，11 位中国大陆手机号"
-                disabled={!canManageAccount || isProfileSubmitting}
-                aria-invalid={!!profileErrors.phone}
-                aria-describedby={
-                  profileErrors.phone ? 'account-phone-error' : undefined
-                }
-                {...profileForm.register('phone', {
-                  onChange: () => setProfileSuccess(null),
-                })}
-              />
-              <FieldError
-                id="account-phone-error"
-                errors={[profileErrors.phone]}
-              />
-            </Field>
+            <Controller
+              control={profileForm.control}
+              name="phone"
+              render={({ field, fieldState }) => (
+                <Field data-invalid={!!fieldState.error}>
+                  <FieldLabel htmlFor="account-phone">手机号</FieldLabel>
+                  <Input
+                    id="account-phone"
+                    type="tel"
+                    placeholder="选填，11 位中国大陆手机号"
+                    disabled={!canManageAccount || isProfileSubmitting}
+                    aria-invalid={!!fieldState.error}
+                    aria-describedby={
+                      fieldState.error ? 'account-phone-error' : undefined
+                    }
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={field.value ?? ''}
+                    onChange={(event) => {
+                      setProfileSuccess(null)
+                      field.onChange(event)
+                    }}
+                  />
+                  <FieldError
+                    id="account-phone-error"
+                    errors={[fieldState.error]}
+                  />
+                </Field>
+              )}
+            />
 
             {profileError ? <FieldError>{profileError}</FieldError> : null}
             {profileSuccess ? (
@@ -290,10 +316,9 @@ function AccountSettingsPage() {
               placeholder="请输入原密码"
               autoComplete="current-password"
               disabled={!canManageAccount || isPasswordSubmitting}
-              registration={passwordForm.register('currentPassword', {
-                onChange: () => setPasswordSuccess(null),
-              })}
-              error={passwordErrors.currentPassword}
+              control={passwordForm.control}
+              name="currentPassword"
+              onValueChange={() => setPasswordSuccess(null)}
             />
 
             <PasswordToggleField
@@ -302,10 +327,9 @@ function AccountSettingsPage() {
               placeholder="至少 8 位字符"
               autoComplete="new-password"
               disabled={!canManageAccount || isPasswordSubmitting}
-              registration={passwordForm.register('newPassword', {
-                onChange: () => setPasswordSuccess(null),
-              })}
-              error={passwordErrors.newPassword}
+              control={passwordForm.control}
+              name="newPassword"
+              onValueChange={() => setPasswordSuccess(null)}
             />
 
             <PasswordToggleField
@@ -314,10 +338,9 @@ function AccountSettingsPage() {
               placeholder="请再次输入新密码"
               autoComplete="new-password"
               disabled={!canManageAccount || isPasswordSubmitting}
-              registration={passwordForm.register('confirmPassword', {
-                onChange: () => setPasswordSuccess(null),
-              })}
-              error={passwordErrors.confirmPassword}
+              control={passwordForm.control}
+              name="confirmPassword"
+              onValueChange={() => setPasswordSuccess(null)}
             />
 
             {passwordError ? <FieldError>{passwordError}</FieldError> : null}
