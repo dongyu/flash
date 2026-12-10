@@ -22,8 +22,10 @@ import { Route as AccountSettingsFileRoute } from '#/routes/_authenticated/setti
 import {
   Route as UsersManagementFileRoute,
   ensureUsersManageAccess,
+  getUsersLoaderDeps,
   loadUsersRouteData,
 } from '#/routes/_authenticated/users'
+import { parseUsersSearch } from '#/lib/user-validation'
 import { Route as LoginFileRoute } from '#/routes/login'
 
 const {
@@ -114,10 +116,13 @@ function createUsersTestRouter(initialEntry = '/users') {
     getParentRoute: () => authenticatedRoute,
     path: '/users',
     staticData: UsersManagementFileRoute.options.staticData,
+    validateSearch: (search: Record<string, unknown>) =>
+      parseUsersSearch(search),
+    loaderDeps: ({ search }) => getUsersLoaderDeps({ search }),
     beforeLoad: ({ context }) => {
       ensureUsersManageAccess(context.user)
     },
-    loader: () => loadUsersRouteData(),
+    loader: ({ deps }) => loadUsersRouteData(deps),
     component: UsersManagementFileRoute.options.component,
   })
 
@@ -397,6 +402,7 @@ describe('/settings/users route and user table', () => {
     await user.click(screen.getByRole('button', { name: '搜索' }))
 
     await waitFor(() => {
+      expect(router.state.location.search).toEqual({ search: 'bob' })
       expect(listUsersFnMock).toHaveBeenLastCalledWith({
         data: {
           search: 'bob',
@@ -415,6 +421,10 @@ describe('/settings/users route and user table', () => {
     await user.click(adminOption)
 
     await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        search: 'bob',
+        roleId: 'role_admin',
+      })
       expect(listUsersFnMock).toHaveBeenLastCalledWith({
         data: {
           search: 'bob',
@@ -430,6 +440,11 @@ describe('/settings/users route and user table', () => {
     await user.click(nextPageButton)
 
     await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        search: 'bob',
+        roleId: 'role_admin',
+        page: 2,
+      })
       expect(listUsersFnMock).toHaveBeenLastCalledWith({
         data: {
           search: 'bob',
@@ -446,6 +461,10 @@ describe('/settings/users route and user table', () => {
 
     await user.click(prevPageButton)
     await waitFor(() => {
+      expect(router.state.location.search).toEqual({
+        search: 'bob',
+        roleId: 'role_admin',
+      })
       expect(listUsersFnMock).toHaveBeenLastCalledWith({
         data: {
           search: 'bob',
@@ -463,9 +482,14 @@ describe('/settings/users route and user table', () => {
     await user.click(screen.getByRole('button', { name: '搜索' }))
 
     expect(await screen.findByText('未找到匹配的用户')).toBeInTheDocument()
+    expect(router.state.location.search).toEqual({
+      search: 'nonexistent',
+      roleId: 'role_admin',
+    })
 
     await user.click(screen.getByRole('button', { name: '重置筛选' }))
     await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
       expect(listUsersFnMock).toHaveBeenLastCalledWith({
         data: {
           search: undefined,
@@ -477,6 +501,47 @@ describe('/settings/users route and user table', () => {
     })
     expect(screen.getByText('Demo Admin')).toBeInTheDocument()
     expect(screen.getByText('Bob Zhang')).toBeInTheDocument()
+  })
+
+  it('hydrates search form and table from URL query params and validates search length via Zod', async () => {
+    const user = userEvent.setup()
+    listUsersFnMock.mockResolvedValueOnce(
+      makeUsersResponse([sampleUsers[1]], {
+        total: 12,
+        page: 2,
+        totalPages: 2,
+      }),
+    )
+
+    const router = createUsersTestRouter(
+      '/users?search=bob&roleId=role_user&page=2',
+    )
+    render(<RouterProvider router={router} />)
+
+    await waitFor(() => {
+      expect(listUsersFnMock).toHaveBeenCalledWith({
+        data: {
+          search: 'bob',
+          roleId: 'role_user',
+          page: 2,
+          pageSize: 10,
+        },
+      })
+    })
+
+    const searchInput =
+      await screen.findByPlaceholderText('搜索账号、昵称或手机号')
+    expect(searchInput).toHaveValue('bob')
+    expect(screen.getByText('第 2 / 2 页，共 12 条')).toBeInTheDocument()
+
+    await user.clear(searchInput)
+    await user.type(searchInput, 'x'.repeat(101))
+    await user.click(screen.getByRole('button', { name: '搜索' }))
+
+    expect(
+      await screen.findByText('搜索关键词不能超过 100 个字符'),
+    ).toBeInTheDocument()
+    expect(listUsersFnMock).toHaveBeenCalledTimes(1)
   })
 
   it('surfaces an error message when loading users fails during search/filter', async () => {

@@ -9,10 +9,12 @@ import {
   editUserFormSchema,
   normalizeOptionalString,
   optionalPhoneSchema,
+  parseUsersSearch,
   resetUserPasswordFormSchema,
   resetUserPasswordPayloadSchema,
   setUserStatusPayloadSchema,
   updateMyProfilePayloadSchema,
+  usersFilterFormSchema,
   validateAvatarFile,
 } from '#/lib/user-validation'
 
@@ -315,5 +317,36 @@ describe('user-validation schemas and helpers', () => {
         ),
       ).toBe(true)
     }
+  })
+
+  it('parses URL query search params and validates usersFilterFormSchema', () => {
+    expect(
+      parseUsersSearch({
+        search: '  alice  ',
+        roleId: 'role_admin',
+        page: '2',
+      }),
+    ).toEqual({
+      search: 'alice',
+      roleId: 'role_admin',
+      page: 2,
+    })
+
+    expect(
+      parseUsersSearch({ search: '   ', roleId: 'all', page: '1' }),
+    ).toEqual({})
+
+    expect(parseUsersSearch({ page: 'invalid' })).toEqual({})
+
+    expect(
+      usersFilterFormSchema.safeParse({ search: 'alice', roleId: 'all' })
+        .success,
+    ).toBe(true)
+    expect(
+      usersFilterFormSchema.safeParse({
+        search: 'a'.repeat(101),
+        roleId: 'all',
+      }).success,
+    ).toBe(false)
   })
 })

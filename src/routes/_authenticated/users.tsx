@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import {
+  createFileRoute,
+  redirect,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router'
 import { PlusIcon, SearchIcon, UsersIcon } from 'lucide-react'
 
 import { CreateUserDialog, EditUserDialog } from '#/components/user-form-dialog'
@@ -20,6 +26,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '#/components/ui/empty'
+import { FieldError } from '#/components/ui/field'
 import {
   InputGroup,
   InputGroupAddon,
@@ -45,7 +52,21 @@ import type { PermissionSubject } from '#/lib/permissions'
 import { listAvailableRolesFn, listUsersFn } from '#/lib/user-management'
 import type { ListUsersResult, UserListItem } from '#/lib/user-management'
 import { DEFAULT_USER_PAGE_SIZE } from '#/lib/user-management-service'
-import { getUserInitials } from '#/lib/user-validation'
+import {
+  getUserInitials,
+  parseUsersSearch,
+  usersFilterFormSchema,
+} from '#/lib/user-validation'
+import type {
+  UsersFilterFormValues,
+  UsersSearchParams,
+} from '#/lib/user-validation'
+
+export interface UsersLoaderDeps {
+  search?: string
+  roleId?: string
+  page: number
+}
 
 export function ensureUsersManageAccess(user: PermissionSubject) {
   if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
@@ -53,22 +74,59 @@ export function ensureUsersManageAccess(user: PermissionSubject) {
   }
 }
 
-export async function loadUsersRouteData() {
-  const [initialUsers, roles] = await Promise.all([
-    listUsersFn({ data: { page: 1, pageSize: DEFAULT_USER_PAGE_SIZE } }),
+export function getUsersLoaderDeps({
+  search,
+}: {
+  search: UsersSearchParams
+}): UsersLoaderDeps {
+  return {
+    search: search.search,
+    roleId: search.roleId,
+    page: search.page ?? 1,
+  }
+}
+
+export async function loadUsersRouteData(deps: UsersLoaderDeps = { page: 1 }) {
+  const [usersOutcome, roles] = await Promise.all([
+    listUsersFn({
+      data: {
+        search: deps.search,
+        roleId: deps.roleId,
+        page: deps.page,
+        pageSize: DEFAULT_USER_PAGE_SIZE,
+      },
+    })
+      .then((data) => ({ data, error: null as string | null }))
+      .catch(() => ({
+        data: {
+          items: [],
+          total: 0,
+          page: deps.page,
+          pageSize: DEFAULT_USER_PAGE_SIZE,
+          totalPages: 0,
+        } satisfies ListUsersResult,
+        error: '加载用户列表失败，请稍后重试',
+      })),
     listAvailableRolesFn(),
   ])
-  return { initialUsers, roles }
+  return {
+    initialUsers: usersOutcome.data,
+    roles,
+    loadError: usersOutcome.error,
+  }
 }
 
 export const Route = createFileRoute('/_authenticated/users')({
   staticData: {
     breadcrumb: '用户管理',
   },
+  validateSearch: (search: Record<string, unknown>): UsersSearchParams =>
+    parseUsersSearch(search),
+  loaderDeps: getUsersLoaderDeps,
   beforeLoad: ({ context }) => {
     ensureUsersManageAccess(context.user)
   },
-  loader: () => loadUsersRouteData(),
+  loader: ({ deps }) => loadUsersRouteData(deps),
   component: UsersManagementPage,
 })
 
@@ -91,25 +149,53 @@ function formatCreatedAt(value: string): string {
 
 function UsersManagementPage() {
   const { user } = Route.useRouteContext()
-  const { initialUsers, roles } = Route.useLoaderData()
+  const { initialUsers, roles, loadError: loaderError } = Route.useLoaderData()
+  const searchParams = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const router = useRouter()
+  const isRouterLoading = useRouterState({
+    select: (state) => state.isLoading,
+  })
+
+  const activeSearch = searchParams.search ?? ''
+  const activeRoleId = searchParams.roleId ?? 'all'
+  const activePage = searchParams.page ?? 1
 
   const [usersResult, setUsersResult] = useState<ListUsersResult>(initialUsers)
-  const [searchInput, setSearchInput] = useState('')
-  const [appliedSearch, setAppliedSearch] = useState('')
-  const [selectedRoleId, setSelectedRoleId] = useState('all')
-  const [isLoading, setIsLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(loaderError)
   const [togglingUser, setTogglingUser] = useState<UserListItem | null>(null)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<UserListItem | null>(null)
   const [resetPasswordUser, setResetPasswordUser] =
     useState<UserListItem | null>(null)
   const [deletingUser, setDeletingUser] = useState<UserListItem | null>(null)
-  const requestIdRef = useRef(0)
+
+  const filterForm = useForm<UsersFilterFormValues>({
+    resolver: zodResolver(usersFilterFormSchema),
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      search: activeSearch,
+      roleId: activeRoleId,
+    },
+  })
 
   useEffect(() => {
+    if (loaderError) {
+      setLoadError(loaderError)
+      return
+    }
+    setLoadError(null)
     setUsersResult(initialUsers)
-  }, [initialUsers])
+  }, [initialUsers, loaderError])
+
+  useEffect(() => {
+    filterForm.reset({
+      search: activeSearch,
+      roleId: activeRoleId,
+    })
+  }, [activeSearch, activeRoleId, filterForm])
 
   if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
     return (
@@ -121,6 +207,10 @@ function UsersManagementPage() {
     )
   }
 
+  const isLoading = isRouterLoading || isRefreshing
+  const watchedRoleId = filterForm.watch('roleId')
+  const { errors: filterErrors } = filterForm.formState
+
   const roleSelectItems = [
     { value: 'all', label: '全部角色' },
     ...roles.map((role) => ({
@@ -129,79 +219,72 @@ function UsersManagementPage() {
     })),
   ]
 
-  async function fetchUsers(params: {
-    search: string
-    roleId: string
-    page: number
+  async function navigateOrRefresh(next: {
+    search?: string
+    roleId?: string
+    page?: number
   }) {
-    const requestId = ++requestIdRef.current
-    setIsLoading(true)
-    setLoadError(null)
+    const nextQuery = parseUsersSearch({
+      search: next.search,
+      roleId: next.roleId,
+      page: next.page,
+    })
+    const isSameQuery =
+      nextQuery.search === searchParams.search &&
+      nextQuery.roleId === searchParams.roleId &&
+      nextQuery.page === searchParams.page
 
-    try {
-      const result = await listUsersFn({
-        data: {
-          search: params.search.trim() || undefined,
-          roleId: params.roleId === 'all' ? undefined : params.roleId,
-          page: params.page,
-          pageSize: usersResult.pageSize || DEFAULT_USER_PAGE_SIZE,
-        },
-      })
-      if (requestId === requestIdRef.current) {
-        setUsersResult(result)
+    if (isSameQuery) {
+      setIsRefreshing(true)
+      try {
+        await router.invalidate()
+      } finally {
+        setIsRefreshing(false)
       }
-    } catch {
-      if (requestId === requestIdRef.current) {
-        setLoadError('加载用户列表失败，请稍后重试')
-      }
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false)
-      }
+      return
     }
+
+    await navigate({
+      search: nextQuery,
+    })
   }
 
-  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const nextSearch = searchInput.trim()
-    setAppliedSearch(nextSearch)
-    void fetchUsers({
-      search: nextSearch,
-      roleId: selectedRoleId,
+  async function onSearchSubmit(values: UsersFilterFormValues) {
+    await navigateOrRefresh({
+      search: values.search,
+      roleId: values.roleId,
       page: 1,
     })
   }
 
   function handleRoleChange(nextValue: string | null) {
     const nextRoleId = nextValue ?? 'all'
-    setSelectedRoleId(nextRoleId)
-    void fetchUsers({
-      search: appliedSearch,
+    filterForm.setValue('roleId', nextRoleId, { shouldDirty: true })
+    void navigateOrRefresh({
+      search: filterForm.getValues('search'),
       roleId: nextRoleId,
       page: 1,
     })
   }
 
   function handleResetFilters() {
-    setSearchInput('')
-    setAppliedSearch('')
-    setSelectedRoleId('all')
-    void fetchUsers({
-      search: '',
+    filterForm.reset({ search: '', roleId: 'all' })
+    void navigateOrRefresh({
+      search: undefined,
       roleId: 'all',
       page: 1,
     })
   }
 
   function handlePageChange(nextPage: number) {
-    void fetchUsers({
-      search: appliedSearch,
-      roleId: selectedRoleId,
+    void navigateOrRefresh({
+      search: activeSearch,
+      roleId: activeRoleId,
       page: nextPage,
     })
   }
 
-  const hasActiveFilters = Boolean(appliedSearch) || selectedRoleId !== 'all'
+  const hasActiveFilters = Boolean(activeSearch) || activeRoleId !== 'all'
   const totalPages = Math.max(1, usersResult.totalPages)
 
   return (
@@ -220,9 +303,10 @@ function UsersManagementPage() {
       </div>
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2">
           <form
-            onSubmit={handleSearchSubmit}
+            noValidate
+            onSubmit={filterForm.handleSubmit(onSearchSubmit)}
             className="flex flex-1 flex-wrap items-center gap-2"
           >
             <InputGroup className="w-full sm:max-w-xs">
@@ -231,17 +315,20 @@ function UsersManagementPage() {
               </InputGroupAddon>
               <InputGroupInput
                 type="search"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="搜索账号、昵称或手机号"
                 aria-label="搜索用户"
+                aria-invalid={!!filterErrors.search}
+                aria-describedby={
+                  filterErrors.search ? 'users-search-error' : undefined
+                }
+                {...filterForm.register('search')}
               />
             </InputGroup>
             <Button type="submit" variant="outline" disabled={isLoading}>
               搜索
             </Button>
             <Select
-              value={selectedRoleId}
+              value={watchedRoleId}
               onValueChange={handleRoleChange}
               items={roleSelectItems}
             >
@@ -268,6 +355,7 @@ function UsersManagementPage() {
               </Button>
             ) : null}
           </form>
+          <FieldError id="users-search-error" errors={[filterErrors.search]} />
         </div>
 
         {loadError ? (
@@ -438,9 +526,9 @@ function UsersManagementPage() {
         onOpenChange={setCreateDialogOpen}
         roles={roles}
         onSuccess={() =>
-          fetchUsers({
-            search: appliedSearch,
-            roleId: selectedRoleId,
+          navigateOrRefresh({
+            search: activeSearch,
+            roleId: activeRoleId,
             page: 1,
           })
         }
@@ -456,10 +544,10 @@ function UsersManagementPage() {
         }}
         roles={roles}
         onSuccess={() =>
-          fetchUsers({
-            search: appliedSearch,
-            roleId: selectedRoleId,
-            page: usersResult.page,
+          navigateOrRefresh({
+            search: activeSearch,
+            roleId: activeRoleId,
+            page: activePage,
           })
         }
       />
@@ -473,10 +561,10 @@ function UsersManagementPage() {
           }
         }}
         onSuccess={() =>
-          fetchUsers({
-            search: appliedSearch,
-            roleId: selectedRoleId,
-            page: usersResult.page,
+          navigateOrRefresh({
+            search: activeSearch,
+            roleId: activeRoleId,
+            page: activePage,
           })
         }
       />
@@ -490,10 +578,10 @@ function UsersManagementPage() {
           }
         }}
         onSuccess={() =>
-          fetchUsers({
-            search: appliedSearch,
-            roleId: selectedRoleId,
-            page: usersResult.page,
+          navigateOrRefresh({
+            search: activeSearch,
+            roleId: activeRoleId,
+            page: activePage,
           })
         }
       />
@@ -508,12 +596,12 @@ function UsersManagementPage() {
         }}
         onSuccess={() => {
           const nextPage =
-            usersResult.items.length <= 1 && usersResult.page > 1
-              ? usersResult.page - 1
-              : usersResult.page
-          return fetchUsers({
-            search: appliedSearch,
-            roleId: selectedRoleId,
+            usersResult.items.length <= 1 && activePage > 1
+              ? activePage - 1
+              : activePage
+          return navigateOrRefresh({
+            search: activeSearch,
+            roleId: activeRoleId,
             page: nextPage,
           })
         }}

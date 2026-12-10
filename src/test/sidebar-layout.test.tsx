@@ -16,8 +16,10 @@ import { Route as AccountSettingsFileRoute } from '#/routes/_authenticated/setti
 import {
   Route as UsersManagementFileRoute,
   ensureUsersManageAccess,
+  getUsersLoaderDeps,
   loadUsersRouteData,
 } from '#/routes/_authenticated/users'
+import { parseUsersSearch } from '#/lib/user-validation'
 import { Route as LoginFileRoute } from '#/routes/login'
 import { buildBreadcrumbTrail } from '#/lib/breadcrumbs'
 import { ALL_PERMISSIONS, PERMISSIONS } from '#/lib/permissions'
@@ -129,10 +131,13 @@ function createSidebarTestRouter(initialEntry = '/') {
     getParentRoute: () => authenticatedRoute,
     path: '/users',
     staticData: UsersManagementFileRoute.options.staticData,
+    validateSearch: (search: Record<string, unknown>) =>
+      parseUsersSearch(search),
+    loaderDeps: ({ search }) => getUsersLoaderDeps({ search }),
     beforeLoad: ({ context }) => {
       ensureUsersManageAccess(context.user)
     },
-    loader: () => loadUsersRouteData(),
+    loader: ({ deps }) => loadUsersRouteData(deps),
     component: UsersManagementFileRoute.options.component,
   })
 

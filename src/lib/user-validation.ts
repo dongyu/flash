@@ -153,6 +153,39 @@ export const changePasswordFormSchema = z
 
 export const changeMyPasswordPayloadSchema = changePasswordFormSchema
 
+const optionalQueryStringSchema = z.preprocess(
+  (value) =>
+    typeof value === 'string' ? value.trim() || undefined : undefined,
+  z.string().max(100).optional(),
+)
+
+const optionalQueryRoleIdSchema = z.preprocess((value) => {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed && trimmed !== 'all' ? trimmed : undefined
+}, z.string().optional())
+
+const optionalQueryPageSchema = z.preprocess((value) => {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : Number.NaN
+  return Number.isInteger(num) && num > 1 ? num : undefined
+}, z.number().int().min(2).optional())
+
+export const usersSearchParamsSchema = z.object({
+  search: optionalQueryStringSchema,
+  roleId: optionalQueryRoleIdSchema,
+  page: optionalQueryPageSchema,
+})
+
+export const usersFilterFormSchema = z.object({
+  search: z.string().max(100, '搜索关键词不能超过 100 个字符'),
+  roleId: z.string(),
+})
+
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
 export type EditUserFormValues = z.infer<typeof editUserFormSchema>
 export type ResetUserPasswordFormValues = z.infer<
@@ -160,6 +193,29 @@ export type ResetUserPasswordFormValues = z.infer<
 >
 export type AccountProfileFormValues = z.infer<typeof accountProfileFormSchema>
 export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>
+export type UsersSearchParams = z.infer<typeof usersSearchParamsSchema>
+export type UsersFilterFormValues = z.infer<typeof usersFilterFormSchema>
+
+export function parseUsersSearch(
+  raw: Record<string, unknown>,
+): UsersSearchParams {
+  const parsed = usersSearchParamsSchema.safeParse(raw)
+  if (!parsed.success) {
+    return {}
+  }
+
+  const next: UsersSearchParams = {}
+  if (parsed.data.search) {
+    next.search = parsed.data.search
+  }
+  if (parsed.data.roleId) {
+    next.roleId = parsed.data.roleId
+  }
+  if (parsed.data.page) {
+    next.page = parsed.data.page
+  }
+  return next
+}
 
 export function getUserInitials(
   name?: string | null,
