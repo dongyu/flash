@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { LayoutDashboard, Zap } from 'lucide-react'
+import { LayoutDashboard, Settings, Zap } from 'lucide-react'
 
 import { NavMain } from '#/components/nav-main'
 import type { NavMainItem } from '#/components/nav-main'
@@ -21,6 +21,17 @@ const navMainItems: Array<NavMainItem> = [
     title: '概览',
     url: '/',
     icon: <LayoutDashboard />,
+  },
+  {
+    title: '设置',
+    activePrefix: '/settings',
+    icon: <Settings />,
+    items: [
+      {
+        title: '账户',
+        url: '/settings/account',
+      },
+    ],
   },
 ]
 
