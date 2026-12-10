@@ -50,6 +50,7 @@ export function DataTableSearchField<
   } = useDataTableFilterFormContext()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const focusAfterClearRef = useRef(false)
 
   const isDisabled = disabledProp || formDisabled
   const shouldShowSubmitButton = showSubmitButton ?? trigger === 'submit'
@@ -61,6 +62,14 @@ export function DataTableSearchField<
       }
     }
   }, [])
+
+  useEffect(() => {
+    if (!focusAfterClearRef.current || isDisabled) {
+      return
+    }
+    focusAfterClearRef.current = false
+    inputRef.current?.focus()
+  })
 
   function clearPendingDebounce() {
     if (timerRef.current) {
@@ -122,8 +131,8 @@ export function DataTableSearchField<
                   disabled={isDisabled}
                   onClick={() => {
                     clearPendingDebounce()
+                    focusAfterClearRef.current = true
                     field.onChange('')
-                    inputRef.current?.focus()
                     submitForm()
                   }}
                 >

@@ -87,7 +87,7 @@ describe('DataTableFilterForm and toolbar primitives', () => {
 
   it('clears the search value with the clear button and submits immediately', async () => {
     const user = userEvent.setup()
-    const onSubmit = vi.fn()
+    const onSubmit = vi.fn(async () => {})
 
     render(
       <DataTableToolbar>
@@ -120,7 +120,9 @@ describe('DataTableFilterForm and toolbar primitives', () => {
       expect(onSubmit).toHaveBeenLastCalledWith({ search: '' })
     })
     expect(input).toHaveValue('')
-    expect(input).toHaveFocus()
+    await waitFor(() => {
+      expect(input).toHaveFocus()
+    })
     expect(
       screen.queryByRole('button', { name: '清空搜索' }),
     ).not.toBeInTheDocument()
