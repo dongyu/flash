@@ -1,0 +1,406 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { SearchIcon, UsersIcon } from 'lucide-react'
+
+import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
+import { Badge } from '#/components/ui/badge'
+import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '#/components/ui/empty'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '#/components/ui/input-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '#/components/ui/table'
+import { PERMISSIONS, hasPermission } from '#/lib/permissions'
+import type { PermissionSubject } from '#/lib/permissions'
+import { listAvailableRolesFn, listUsersFn } from '#/lib/user-management'
+import type { ListUsersResult } from '#/lib/user-management'
+import { DEFAULT_USER_PAGE_SIZE } from '#/lib/user-management-service'
+
+export function ensureUsersManageAccess(user: PermissionSubject) {
+  if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
+    throw redirect({ to: '/', replace: true })
+  }
+}
+
+export async function loadUsersRouteData() {
+  const [initialUsers, roles] = await Promise.all([
+    listUsersFn({ data: { page: 1, pageSize: DEFAULT_USER_PAGE_SIZE } }),
+    listAvailableRolesFn(),
+  ])
+  return { initialUsers, roles }
+}
+
+export const Route = createFileRoute('/_authenticated/settings/users')({
+  staticData: {
+    breadcrumb: [{ label: '设置' }, { label: '用户管理' }],
+  },
+  beforeLoad: ({ context }) => {
+    ensureUsersManageAccess(context.user)
+  },
+  loader: () => loadUsersRouteData(),
+  component: UsersManagementPage,
+})
+
+const createdAtFormatter = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+function formatCreatedAt(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+  return createdAtFormatter.format(date)
+}
+
+function getUserInitials(name: string, username: string | null): string {
+  const source = name.trim() || username?.trim() || 'U'
+  return source.charAt(0).toUpperCase()
+}
+
+function UsersManagementPage() {
+  const { user } = Route.useRouteContext()
+  const { initialUsers, roles } = Route.useLoaderData()
+
+  const [usersResult, setUsersResult] = useState<ListUsersResult>(initialUsers)
+  const [searchInput, setSearchInput] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const [selectedRoleId, setSelectedRoleId] = useState('all')
+  const [isLoading, setIsLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
+
+  useEffect(() => {
+    setUsersResult(initialUsers)
+  }, [initialUsers])
+
+  if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
+    return (
+      <div className="p-8">
+        <p role="alert" className="text-sm text-destructive">
+          无权访问用户管理页面
+        </p>
+      </div>
+    )
+  }
+
+  const roleSelectItems = [
+    { value: 'all', label: '全部角色' },
+    ...roles.map((role) => ({
+      value: role.id,
+      label: role.name,
+    })),
+  ]
+
+  async function fetchUsers(params: {
+    search: string
+    roleId: string
+    page: number
+  }) {
+    const requestId = ++requestIdRef.current
+    setIsLoading(true)
+    setLoadError(null)
+
+    try {
+      const result = await listUsersFn({
+        data: {
+          search: params.search.trim() || undefined,
+          roleId: params.roleId === 'all' ? undefined : params.roleId,
+          page: params.page,
+          pageSize: usersResult.pageSize || DEFAULT_USER_PAGE_SIZE,
+        },
+      })
+      if (requestId === requestIdRef.current) {
+        setUsersResult(result)
+      }
+    } catch {
+      if (requestId === requestIdRef.current) {
+        setLoadError('加载用户列表失败，请稍后重试')
+      }
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false)
+      }
+    }
+  }
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextSearch = searchInput.trim()
+    setAppliedSearch(nextSearch)
+    void fetchUsers({
+      search: nextSearch,
+      roleId: selectedRoleId,
+      page: 1,
+    })
+  }
+
+  function handleRoleChange(nextValue: string | null) {
+    const nextRoleId = nextValue ?? 'all'
+    setSelectedRoleId(nextRoleId)
+    void fetchUsers({
+      search: appliedSearch,
+      roleId: nextRoleId,
+      page: 1,
+    })
+  }
+
+  function handleResetFilters() {
+    setSearchInput('')
+    setAppliedSearch('')
+    setSelectedRoleId('all')
+    void fetchUsers({
+      search: '',
+      roleId: 'all',
+      page: 1,
+    })
+  }
+
+  function handlePageChange(nextPage: number) {
+    void fetchUsers({
+      search: appliedSearch,
+      roleId: selectedRoleId,
+      page: nextPage,
+    })
+  }
+
+  const hasActiveFilters = Boolean(appliedSearch) || selectedRoleId !== 'all'
+  const totalPages = Math.max(1, usersResult.totalPages)
+
+  return (
+    <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
+        <p className="text-sm text-muted-foreground">
+          查看与管理系统账号、角色与启用状态
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle>用户列表</CardTitle>
+          <CardDescription>
+            支持按账号、昵称或手机号搜索，以及按内置角色筛选
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex flex-1 flex-wrap items-center gap-2"
+            >
+              <InputGroup className="w-full sm:max-w-xs">
+                <InputGroupAddon>
+                  <SearchIcon />
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="搜索账号、昵称或手机号"
+                  aria-label="搜索用户"
+                />
+              </InputGroup>
+              <Button type="submit" variant="outline" disabled={isLoading}>
+                搜索
+              </Button>
+              <Select
+                value={selectedRoleId}
+                onValueChange={handleRoleChange}
+                items={roleSelectItems}
+              >
+                <SelectTrigger aria-label="角色筛选" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部角色</SelectItem>
+                  {roles.map((role) => (
+                    <SelectItem key={role.id} value={role.id}>
+                      {role.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={isLoading}
+                  onClick={handleResetFilters}
+                >
+                  重置
+                </Button>
+              ) : null}
+            </form>
+          </div>
+
+          {loadError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {loadError}
+            </p>
+          ) : null}
+
+          {usersResult.items.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <UsersIcon />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {hasActiveFilters ? '未找到匹配的用户' : '暂无用户数据'}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {hasActiveFilters
+                    ? '请尝试调整搜索关键词或角色筛选条件'
+                    : '系统中暂无可展示的用户记录'}
+                </EmptyDescription>
+              </EmptyHeader>
+              {hasActiveFilters ? (
+                <EmptyContent>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleResetFilters}
+                  >
+                    重置筛选
+                  </Button>
+                </EmptyContent>
+              ) : null}
+            </Empty>
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>头像</TableHead>
+                    <TableHead>账号</TableHead>
+                    <TableHead>昵称</TableHead>
+                    <TableHead>手机</TableHead>
+                    <TableHead>角色</TableHead>
+                    <TableHead>状态</TableHead>
+                    <TableHead>创建时间</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {usersResult.items.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <Avatar size="sm">
+                          <AvatarImage
+                            src={item.image ?? undefined}
+                            alt={item.name}
+                          />
+                          <AvatarFallback>
+                            {getUserInitials(item.name, item.username)}
+                          </AvatarFallback>
+                        </Avatar>
+                      </TableCell>
+                      <TableCell className="font-medium">
+                        {item.username ?? '—'}
+                      </TableCell>
+                      <TableCell>{item.name}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {item.phone ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            item.role?.code === 'admin'
+                              ? 'default'
+                              : 'secondary'
+                          }
+                        >
+                          {item.role?.name ?? '未分配'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            item.status === 'active' ? 'outline' : 'destructive'
+                          }
+                        >
+                          {item.status === 'active' ? '正常' : '已禁用'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {formatCreatedAt(item.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+
+              <div className="flex flex-col items-center justify-between gap-2 border-t pt-4 sm:flex-row">
+                <p className="text-sm text-muted-foreground">
+                  第 {usersResult.page} / {totalPages} 页，共{' '}
+                  {usersResult.total} 条
+                </p>
+                <nav
+                  aria-label="pagination"
+                  className="flex items-center gap-2"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isLoading || usersResult.page <= 1}
+                    onClick={() => handlePageChange(usersResult.page - 1)}
+                  >
+                    上一页
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      isLoading || usersResult.page >= usersResult.totalPages
+                    }
+                    onClick={() => handlePageChange(usersResult.page + 1)}
+                  >
+                    下一页
+                  </Button>
+                </nav>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

@@ -13,19 +13,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
 import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
 import { Route as AccountSettingsFileRoute } from '#/routes/_authenticated/settings/account'
+import {
+  Route as UsersManagementFileRoute,
+  ensureUsersManageAccess,
+  loadUsersRouteData,
+} from '#/routes/_authenticated/settings/users'
 import { Route as LoginFileRoute } from '#/routes/login'
 import { buildBreadcrumbTrail } from '#/lib/breadcrumbs'
+import { ALL_PERMISSIONS, PERMISSIONS } from '#/lib/permissions'
 
 const {
   getServerSessionMock,
   getSidebarDefaultOpenMock,
   signOutMock,
   signInUsernameMock,
+  listUsersFnMock,
+  listAvailableRolesFnMock,
 } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
   getSidebarDefaultOpenMock: vi.fn(),
   signOutMock: vi.fn(),
   signInUsernameMock: vi.fn(),
+  listUsersFnMock: vi.fn(),
+  listAvailableRolesFnMock: vi.fn(),
 }))
 
 vi.mock('#/lib/auth-session', () => ({
@@ -34,6 +44,11 @@ vi.mock('#/lib/auth-session', () => ({
 
 vi.mock('#/lib/sidebar-state', () => ({
   getSidebarDefaultOpen: getSidebarDefaultOpenMock,
+}))
+
+vi.mock('#/lib/user-management', () => ({
+  listUsersFn: listUsersFnMock,
+  listAvailableRolesFn: listAvailableRolesFnMock,
 }))
 
 vi.mock('#/lib/auth-client', () => ({
@@ -110,6 +125,17 @@ function createSidebarTestRouter(initialEntry = '/') {
     component: AccountSettingsFileRoute.options.component,
   })
 
+  const usersRoute = createRoute({
+    getParentRoute: () => authenticatedRoute,
+    path: '/settings/users',
+    staticData: UsersManagementFileRoute.options.staticData,
+    beforeLoad: ({ context }) => {
+      ensureUsersManageAccess(context.user)
+    },
+    loader: () => loadUsersRouteData(),
+    component: UsersManagementFileRoute.options.component,
+  })
+
   const loginRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/login',
@@ -120,7 +146,7 @@ function createSidebarTestRouter(initialEntry = '/') {
 
   return createRouter({
     routeTree: rootRoute.addChildren([
-      authenticatedRoute.addChildren([indexRoute, accountRoute]),
+      authenticatedRoute.addChildren([indexRoute, accountRoute, usersRoute]),
       loginRoute,
     ]),
     history: createMemoryHistory({
@@ -134,6 +160,21 @@ const authenticatedUser = {
   name: 'Alice Chen',
   email: 'alice@example.com',
   image: null as string | null,
+  username: 'alice',
+  phone: null as string | null,
+  status: 'active' as const,
+  role: { id: 'role_user', code: 'user', name: '普通用户' },
+  permissions: [PERMISSIONS.ACCOUNT_MANAGE],
+}
+
+const adminAuthenticatedUser = {
+  ...authenticatedUser,
+  id: 'admin-1',
+  name: 'Admin User',
+  email: 'admin@flash.local',
+  username: 'admin',
+  role: { id: 'role_admin', code: 'admin', name: '管理员' },
+  permissions: ALL_PERMISSIONS,
 }
 
 beforeEach(() => {
@@ -143,9 +184,34 @@ beforeEach(() => {
   getSidebarDefaultOpenMock.mockReset()
   signOutMock.mockReset()
   signInUsernameMock.mockReset()
+  listUsersFnMock.mockReset()
+  listAvailableRolesFnMock.mockReset()
   getServerSessionMock.mockResolvedValue({ user: authenticatedUser })
   getSidebarDefaultOpenMock.mockResolvedValue(true)
   signOutMock.mockResolvedValue({ data: null, error: null })
+  listUsersFnMock.mockResolvedValue({
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalPages: 0,
+  })
+  listAvailableRolesFnMock.mockResolvedValue([
+    {
+      id: 'role_admin',
+      code: 'admin',
+      name: '管理员',
+      description: '系统管理员',
+      isSystem: true,
+    },
+    {
+      id: 'role_user',
+      code: 'user',
+      name: '普通用户',
+      description: '普通用户',
+      isSystem: true,
+    },
+  ])
 })
 
 afterEach(() => {
@@ -659,6 +725,67 @@ describe('authenticated sidebar-07 layout', () => {
     )
     expect(within(breadcrumb).queryByText('设置')).not.toBeInTheDocument()
     expect(within(breadcrumb).queryByText('账户')).not.toBeInTheDocument()
+  })
+
+  it('hides 用户管理 from non-admin users and allows admin users to navigate to /settings/users with 设置 / 用户管理 breadcrumb', async () => {
+    const user = userEvent.setup()
+    const nonAdminRouter = createSidebarTestRouter('/')
+    const nonAdminView = render(<RouterProvider router={nonAdminRouter} />)
+
+    const nonAdminSidebar = await waitFor(() => {
+      const el = nonAdminView.container.querySelector(
+        '[data-slot="sidebar-content"]',
+      )
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    await user.click(
+      within(nonAdminSidebar).getByRole('button', { name: '设置' }),
+    )
+    expect(
+      within(nonAdminSidebar).getByRole('link', { name: '账户' }),
+    ).toBeInTheDocument()
+    expect(
+      within(nonAdminSidebar).queryByRole('link', { name: '用户管理' }),
+    ).not.toBeInTheDocument()
+
+    nonAdminView.unmount()
+
+    getServerSessionMock.mockResolvedValue({ user: adminAuthenticatedUser })
+    const adminRouter = createSidebarTestRouter('/')
+    const adminView = render(<RouterProvider router={adminRouter} />)
+
+    const adminSidebar = await waitFor(() => {
+      const el = adminView.container.querySelector(
+        '[data-slot="sidebar-content"]',
+      )
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+
+    await user.click(within(adminSidebar).getByRole('button', { name: '设置' }))
+    const usersLink = within(adminSidebar).getByRole('link', {
+      name: '用户管理',
+    })
+    expect(usersLink).toHaveAttribute('href', '/settings/users')
+
+    await user.click(usersLink)
+
+    expect(
+      await screen.findByRole('heading', { name: '用户管理' }),
+    ).toBeInTheDocument()
+    expect(adminRouter.state.location.pathname).toBe('/settings/users')
+
+    const breadcrumb = screen.getByRole('navigation', { name: 'breadcrumb' })
+    expect(within(breadcrumb).getByText('设置')).toBeInTheDocument()
+    expect(within(breadcrumb).getByText('用户管理')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(
+      within(adminSidebar).getByRole('link', { name: '用户管理' }),
+    ).toHaveAttribute('data-active')
   })
 
   it('does not implicitly generate links for string breadcrumbs on non-leaf routes', () => {
