@@ -18,6 +18,10 @@ Code itself is the best comment: if code needs comments, refactor naming or stru
 
 `src/components/ui/` contains third-party UI library components. Do not modify, reformat, or delete any files under `src/components/ui/` unless explicitly requested by the user.
 
+## Forms
+
+Manage all forms—including list search and filter forms—with React Hook Form and Zod (`react-hook-form` + `@hookform/resolvers/zod`), and sync list search, filter, and pagination state with URL query params via TanStack Router (`validateSearch`).
+
 ## Agent skills
 
 ### Issue tracker
