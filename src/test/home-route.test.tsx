@@ -136,4 +136,60 @@ describe('/ protected home route', () => {
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/')
   })
+
+  it('passes username, phone, status, role, and permissions through _authenticated route context', async () => {
+    getServerSessionMock.mockResolvedValue({
+      user: {
+        id: 'user-2',
+        name: 'Alice Admin',
+        email: 'alice@flash.local',
+        image: null,
+        username: 'alice',
+        phone: '13800138000',
+        status: 'active',
+        role: { id: 'role_admin', code: 'admin', name: '管理员' },
+        permissions: ['account:manage', 'user:read', 'user:manage'],
+      },
+    })
+
+    let observedUser: unknown
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const authenticatedRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      id: '_authenticated',
+      beforeLoad: AuthenticatedFileRoute.options.beforeLoad,
+      loader: AuthenticatedFileRoute.options.loader,
+      component: AuthenticatedFileRoute.options.component,
+    })
+    const probeRoute = createRoute({
+      getParentRoute: () => authenticatedRoute,
+      path: '/',
+      component: function ProbePage() {
+        observedUser = authenticatedRoute.useRouteContext().user
+        return <h1>Probe</h1>
+      },
+    })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([
+        authenticatedRoute.addChildren([probeRoute]),
+      ]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+
+    render(<RouterProvider router={router} />)
+    expect(
+      await screen.findByRole('heading', { name: 'Probe' }),
+    ).toBeInTheDocument()
+    expect(observedUser).toEqual({
+      id: 'user-2',
+      name: 'Alice Admin',
+      email: 'alice@flash.local',
+      image: null,
+      username: 'alice',
+      phone: '13800138000',
+      status: 'active',
+      role: { id: 'role_admin', code: 'admin', name: '管理员' },
+      permissions: ['account:manage', 'user:read', 'user:manage'],
+    })
+  })
 })
