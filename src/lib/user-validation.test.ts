@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AVATAR_MAX_BYTES,
+  accountProfileFormSchema,
+  changePasswordFormSchema,
   createUserFormSchema,
   editUserFormSchema,
   normalizeOptionalString,
   optionalPhoneSchema,
+  updateMyProfilePayloadSchema,
   validateAvatarFile,
 } from '#/lib/user-validation'
 
@@ -159,5 +162,87 @@ describe('user-validation schemas and helpers', () => {
       valid: false,
       error: '头像文件不能为空',
     })
+  })
+
+  it('validates accountProfileFormSchema and updateMyProfilePayloadSchema while rejecting tampering keys', () => {
+    expect(
+      accountProfileFormSchema.safeParse({
+        name: 'Alice Updated',
+        phone: '13800138000',
+        image: '/api/files/avatars/alice.png',
+      }).success,
+    ).toBe(true)
+
+    expect(
+      accountProfileFormSchema.safeParse({
+        name: '   ',
+        phone: '',
+        image: null,
+      }).success,
+    ).toBe(false)
+
+    expect(
+      accountProfileFormSchema.safeParse({
+        name: 'Alice',
+        phone: '12345',
+        image: null,
+      }).success,
+    ).toBe(false)
+
+    expect(
+      updateMyProfilePayloadSchema.safeParse({
+        name: 'Alice',
+        phone: null,
+        image: null,
+        roleId: 'role_admin',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      updateMyProfilePayloadSchema.safeParse({
+        name: 'Alice',
+        status: 'disabled',
+      }).success,
+    ).toBe(false)
+  })
+
+  it('validates changePasswordFormSchema with currentPassword, newPassword >= 8 chars, and confirmation match', () => {
+    expect(
+      changePasswordFormSchema.safeParse({
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword123!',
+        confirmPassword: 'NewPassword123!',
+      }).success,
+    ).toBe(true)
+
+    const missingCurrent = changePasswordFormSchema.safeParse({
+      currentPassword: '',
+      newPassword: 'NewPassword123!',
+      confirmPassword: 'NewPassword123!',
+    })
+    expect(missingCurrent.success).toBe(false)
+
+    const shortNew = changePasswordFormSchema.safeParse({
+      currentPassword: 'OldPassword123!',
+      newPassword: '1234567',
+      confirmPassword: '1234567',
+    })
+    expect(shortNew.success).toBe(false)
+
+    const mismatch = changePasswordFormSchema.safeParse({
+      currentPassword: 'OldPassword123!',
+      newPassword: 'NewPassword123!',
+      confirmPassword: 'OtherPassword123!',
+    })
+    expect(mismatch.success).toBe(false)
+    if (!mismatch.success) {
+      expect(
+        mismatch.error.issues.some(
+          (issue) =>
+            issue.path.join('.') === 'confirmPassword' &&
+            issue.message === '两次输入的新密码不一致',
+        ),
+      ).toBe(true)
+    }
   })
 })

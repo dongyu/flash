@@ -19,28 +19,29 @@ import {
   useSidebar,
 } from '#/components/ui/sidebar'
 import { authClient } from '#/lib/auth-client'
+import { getUserInitials } from '#/lib/user-validation'
 
 export interface NavUserProps {
   user: {
     name: string
     email: string
+    username?: string | null
     image?: string | null
   }
 }
 
-function getUserInitials(name: string): string {
-  const trimmed = name.trim()
-  return trimmed ? trimmed.charAt(0).toUpperCase() : 'U'
-}
-
 function UserBadge({ user }: NavUserProps) {
-  const initials = getUserInitials(user.name)
+  const initials = getUserInitials(user.name, user.username)
   const avatarSrc = user.image ?? undefined
 
   return (
     <>
       <Avatar>
-        <AvatarImage src={avatarSrc} alt={user.name} />
+        <AvatarImage
+          key={avatarSrc ?? 'no-avatar'}
+          src={avatarSrc}
+          alt={user.name}
+        />
         <AvatarFallback>{initials}</AvatarFallback>
       </Avatar>
       <div className="grid flex-1 text-left text-sm leading-tight">

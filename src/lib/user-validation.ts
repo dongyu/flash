@@ -104,8 +104,31 @@ export const updateUserPayloadSchema = z.object({
   image: optionalImageSchema,
 })
 
+export const accountProfileFormSchema = z.object({
+  name: requiredNameSchema,
+  phone: optionalPhoneSchema,
+  image: optionalImageSchema,
+})
+
+export const updateMyProfilePayloadSchema = accountProfileFormSchema.strict()
+
+export const changePasswordFormSchema = z
+  .object({
+    currentPassword: z.string().min(1, '请输入原密码'),
+    newPassword: passwordSchema,
+    confirmPassword: z.string().min(1, '请再次输入新密码'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: '两次输入的新密码不一致',
+    path: ['confirmPassword'],
+  })
+
+export const changeMyPasswordPayloadSchema = changePasswordFormSchema
+
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
 export type EditUserFormValues = z.infer<typeof editUserFormSchema>
+export type AccountProfileFormValues = z.infer<typeof accountProfileFormSchema>
+export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>
 
 export function getUserInitials(
   name?: string | null,
