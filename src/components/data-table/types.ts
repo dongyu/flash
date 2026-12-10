@@ -58,6 +58,10 @@ export function createDataTableColumnHelper<TData extends RowData>() {
   return createColumnHelper<DataTableFeatures, TData>()
 }
 
+export function getSelectedRowIds(rowSelection: RowSelectionState): string[] {
+  return Object.keys(rowSelection).filter((id) => Boolean(rowSelection[id]))
+}
+
 export interface UseDataTableOptions<TData extends RowData> {
   data: TData[]
   columns: DataTableColumnDef<TData>[]

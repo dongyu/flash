@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 export function parsePositivePage(value: unknown, defaultPage = 1): number {
   if (typeof value === 'number') {
@@ -99,12 +99,21 @@ export function useDataTableRouterSearch<
 }: UseDataTableRouterSearchOptions<TSearch>): UseDataTableRouterSearchResult<TSearch> {
   const [isRefreshing, setIsRefreshing] = useState(false)
 
+  const searchHelper = useMemo(
+    () =>
+      createDataTableSearchHelper({
+        parse,
+        pageKey,
+        defaultPage,
+      }),
+    [parse, pageKey, defaultPage],
+  )
+
   const navigateOrRefresh = useCallback(
     async (next: Partial<TSearch>) => {
-      const currentQuery = parse(search)
-      const nextQuery = parse(next)
+      const nextQuery = searchHelper.parse(next)
 
-      if (isSameDataTableSearch(currentQuery, nextQuery)) {
+      if (searchHelper.isSameSearch(search, nextQuery)) {
         setIsRefreshing(true)
         try {
           await router.invalidate()
@@ -116,28 +125,21 @@ export function useDataTableRouterSearch<
 
       await navigate({ search: nextQuery })
     },
-    [search, parse, router, navigate],
+    [search, searchHelper, router, navigate],
   )
 
   const applyFilters = useCallback(
     async (updates: Partial<TSearch>) => {
-      await navigateOrRefresh({
-        ...search,
-        ...updates,
-        [pageKey]: defaultPage,
-      })
+      await navigateOrRefresh(searchHelper.withFilterChange(search, updates))
     },
-    [navigateOrRefresh, search, pageKey, defaultPage],
+    [navigateOrRefresh, searchHelper, search],
   )
 
   const setPage = useCallback(
     async (page: number) => {
-      await navigateOrRefresh({
-        ...search,
-        [pageKey]: page,
-      })
+      await navigateOrRefresh(searchHelper.withPageChange(search, page))
     },
-    [navigateOrRefresh, search, pageKey],
+    [navigateOrRefresh, searchHelper, search],
   )
 
   const resetFilters = useCallback(

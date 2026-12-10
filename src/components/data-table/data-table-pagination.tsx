@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { useDataTableContext } from './data-table'
+import { getSelectedRowIds } from './types'
 
 export interface DataTablePaginationLabels {
   previous?: string
@@ -92,9 +93,8 @@ export function DataTablePagination({
   const formatPageSizeOption =
     labels?.formatPageSizeOption ?? ((size: number) => `${size} 条/页`)
 
-  const rowSelection = instance.table.state.rowSelection
-  const selectedCount = Object.keys(rowSelection).filter((id) =>
-    Boolean(rowSelection[id]),
+  const selectedCount = getSelectedRowIds(
+    instance.table.state.rowSelection,
   ).length
   const pageAriaLabel =
     labels?.pageAriaLabel ?? ((targetPage: number) => `第 ${targetPage} 页`)
