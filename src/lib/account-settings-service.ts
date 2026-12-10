@@ -1,19 +1,19 @@
-import { and, eq, ne } from 'drizzle-orm'
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import { eq } from 'drizzle-orm'
 
 import * as schema from '../db/schema.ts'
 import type { UserStatus } from '../db/schema.ts'
-import type { AuthInstance } from './auth-shared.ts'
 import type { AppDatabase } from './role-service.ts'
-import { extractManagedStorageKey } from './storage-shared.ts'
+import {
+  cleanupReplacedAvatar,
+  ensurePhoneAvailable,
+  validateAndNormalizePhone,
+} from './user-service-shared.ts'
+import type { QueryableUserDb, UserServiceDeps } from './user-service-shared.ts'
 import {
   changePasswordFormSchema,
   normalizeOptionalString,
-  optionalPhoneSchema,
   requiredNameSchema,
 } from './user-validation.ts'
-
-type QueryableDb = BaseSQLiteDatabase<'async', unknown, typeof schema>
 
 const ALLOWED_PROFILE_KEYS = new Set(['name', 'phone', 'image'])
 const ALLOWED_PASSWORD_KEYS = new Set([
@@ -74,11 +74,7 @@ export class AccountSettingsError extends Error {
   }
 }
 
-export interface AccountSettingsServiceDeps {
-  auth?: AuthInstance
-  deleteStorageObject?: (key: string) => Promise<void>
-  publicBaseUrl?: string
-}
+export type AccountSettingsServiceDeps = UserServiceDeps
 
 const accountSelectFields = {
   id: schema.user.id,
@@ -93,19 +89,12 @@ const accountSelectFields = {
   roleName: schema.role.name,
 }
 
-function validateAndNormalizePhone(
-  rawPhone: string | null | undefined,
-): string | null {
-  const normalized = normalizeOptionalString(rawPhone)
-  const parsed = optionalPhoneSchema.safeParse(normalized)
-  if (!parsed.success) {
-    throw new AccountSettingsError(
-      parsed.error.issues[0]?.message ?? '请输入有效的中国大陆手机号',
-      'VALIDATION_ERROR',
-      400,
-    )
-  }
-  return normalized
+function createPhoneValidationError(message: string): AccountSettingsError {
+  return new AccountSettingsError(message, 'VALIDATION_ERROR', 400)
+}
+
+function createPhoneConflictError(message: string): AccountSettingsError {
+  return new AccountSettingsError(message, 'CONFLICT', 409)
 }
 
 function assertNoDisallowedFields(
@@ -127,7 +116,7 @@ export function createAccountSettingsService(
   database: AppDatabase,
   deps: AccountSettingsServiceDeps = {},
 ) {
-  const db = database as unknown as QueryableDb
+  const db = database as unknown as QueryableUserDb
 
   async function getAccountProfileById(
     userId: string,
@@ -163,64 +152,6 @@ export function createAccountSettingsService(
     }
   }
 
-  async function ensurePhoneAvailable(
-    phone: string | null,
-    currentUserId: string,
-  ): Promise<void> {
-    if (!phone) {
-      return
-    }
-    const existing = await db
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(
-        and(eq(schema.user.phone, phone), ne(schema.user.id, currentUserId)),
-      )
-      .limit(1)
-
-    if (existing.length > 0) {
-      throw new AccountSettingsError(
-        '该手机号已被其他用户使用',
-        'CONFLICT',
-        409,
-      )
-    }
-  }
-
-  async function cleanupReplacedAvatar(
-    previousImage: string | null,
-    nextImage: string | null,
-  ): Promise<void> {
-    if (
-      !deps.deleteStorageObject ||
-      !previousImage ||
-      previousImage === nextImage
-    ) {
-      return
-    }
-    const previousKey = extractManagedStorageKey(
-      previousImage,
-      'avatars',
-      deps.publicBaseUrl,
-    )
-    if (!previousKey) {
-      return
-    }
-    const nextKey = extractManagedStorageKey(
-      nextImage,
-      'avatars',
-      deps.publicBaseUrl,
-    )
-    if (previousKey === nextKey) {
-      return
-    }
-    try {
-      await deps.deleteStorageObject(previousKey)
-    } catch {
-      return
-    }
-  }
-
   async function updateMyProfile(
     userId: string,
     input: UpdateMyProfileInput,
@@ -247,9 +178,17 @@ export function createAccountSettingsService(
 
     let nextPhone = existing.phone
     if (input.phone !== undefined) {
-      nextPhone = validateAndNormalizePhone(input.phone)
+      nextPhone = validateAndNormalizePhone(
+        input.phone,
+        createPhoneValidationError,
+      )
       if (nextPhone !== existing.phone) {
-        await ensurePhoneAvailable(nextPhone, existing.id)
+        await ensurePhoneAvailable(
+          db,
+          nextPhone,
+          existing.id,
+          createPhoneConflictError,
+        )
       }
     }
 
@@ -268,7 +207,7 @@ export function createAccountSettingsService(
       .where(eq(schema.user.id, existing.id))
 
     if (input.image !== undefined) {
-      await cleanupReplacedAvatar(existing.image, nextImage)
+      await cleanupReplacedAvatar(deps, existing.image, nextImage)
     }
 
     const updated = await getAccountProfileById(existing.id)

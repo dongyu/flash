@@ -1,30 +1,21 @@
-import { db } from '#/db'
 import { createAccountSettingsService } from '#/lib/account-settings-service'
 import type {
   AccountProfile,
   ChangeMyPasswordInput,
   UpdateMyProfileInput,
 } from '#/lib/account-settings-service'
-import { auth } from '#/lib/auth'
-import type { AuthInstance } from '#/lib/auth-shared'
 import { PERMISSIONS } from '#/lib/permissions'
-import type { AppDatabase } from '#/lib/role-service'
-import { deleteObject, getStoragePublicUrl } from '#/lib/storage'
-import { requireAuthorizedSession } from '#/lib/user-management.server'
+import {
+  requireAuthorizedSession,
+  resolveUserServerDeps,
+} from '#/lib/user-server-shared.server'
+import type { UserServerDeps } from '#/lib/user-server-shared.server'
 
-export interface AccountSettingsServerDeps {
-  db?: AppDatabase
-  auth?: AuthInstance
-  deleteStorageObject?: (key: string) => Promise<void>
-  publicBaseUrl?: string
-}
+export type AccountSettingsServerDeps = UserServerDeps
 
 function buildService(deps?: AccountSettingsServerDeps) {
-  return createAccountSettingsService(deps?.db ?? db, {
-    auth: deps?.auth ?? auth,
-    deleteStorageObject: deps?.deleteStorageObject ?? deleteObject,
-    publicBaseUrl: deps?.publicBaseUrl ?? getStoragePublicUrl(),
-  })
+  const resolved = resolveUserServerDeps(deps)
+  return createAccountSettingsService(resolved.db, resolved.serviceDeps)
 }
 
 export async function updateMyProfileWithAuth(

@@ -227,6 +227,30 @@ describe('/login and _authenticated route integration', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows disabled-account message on /login when sign-in returns USER_DISABLED', async () => {
+    const user = userEvent.setup()
+    signInUsernameMock.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: 'USER_DISABLED',
+        message: '账号已被禁用，无法登录',
+        status: 403,
+      },
+    })
+
+    const router = createTestRouter('/login')
+    render(<RouterProvider router={router} />)
+
+    await user.type(await screen.findByLabelText('账号'), 'disabled_user')
+    await user.type(screen.getByLabelText('密码'), 'Password123!')
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '账号已被禁用，无法登录',
+    )
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
   it('redirects authenticated users away from /login to / when no redirect param is given', async () => {
     const authenticatedUser = {
       id: 'user-1',

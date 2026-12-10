@@ -33,6 +33,8 @@ const CREDENTIAL_ERROR_CODES = new Set([
 const CREDENTIAL_ERROR_MESSAGE_PATTERN =
   /invalid.*(username|password)|user not found/i
 
+const DISABLED_ERROR_MESSAGE_PATTERN = /账号已被禁用|user[_ ]disabled/i
+
 interface SignInErrorShape {
   code?: string
   message?: string
@@ -40,6 +42,18 @@ interface SignInErrorShape {
 }
 
 function resolveSignInErrorMessage(error: SignInErrorShape): string {
+  if (
+    error.code === 'USER_DISABLED' ||
+    (error.status === 403 &&
+      (!error.code || error.code === 'USER_DISABLED') &&
+      (!error.message || DISABLED_ERROR_MESSAGE_PATTERN.test(error.message))) ||
+    (!error.status &&
+      !error.code &&
+      DISABLED_ERROR_MESSAGE_PATTERN.test(error.message ?? ''))
+  ) {
+    return '账号已被禁用，无法登录'
+  }
+
   if (
     error.status === 401 ||
     (error.code && CREDENTIAL_ERROR_CODES.has(error.code)) ||

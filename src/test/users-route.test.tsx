@@ -774,7 +774,7 @@ describe('/settings/users route and user table', () => {
     expect(listUsersFnMock).toHaveBeenCalledTimes(2)
   })
 
-  it('toggles user active/disabled status, refreshes list, and displays clear error alert when blocked by guardrails', async () => {
+  it('requires AlertDialog confirmation before toggling user status, surfaces guardrail errors, and refreshes list', async () => {
     const user = userEvent.setup()
     const enabledBob: UserListItem = { ...sampleUsers[1], status: 'active' }
 
@@ -789,25 +789,54 @@ describe('/settings/users route and user table', () => {
     render(<RouterProvider router={router} />)
 
     const table = await screen.findByRole('table')
-    const rows = within(table).getAllByRole('row')
-    const demoRow = rows[1]
-    const bobRow = rows[2]
+    const demoRow = within(table).getAllByRole('row')[1]
 
     await user.click(within(demoRow).getByRole('button', { name: '禁用' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '系统至少需要保留一名活跃管理员',
+    const cancelDialog = await screen.findByRole('alertdialog')
+    expect(within(cancelDialog).getByText(/Demo Admin/)).toBeInTheDocument()
+    await user.click(within(cancelDialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(setUserStatusFnMock).not.toHaveBeenCalled()
+
+    await user.click(within(demoRow).getByRole('button', { name: '禁用' }))
+    const blockedDialog = await screen.findByRole('alertdialog')
+    await user.click(
+      within(blockedDialog).getByRole('button', { name: '确认禁用' }),
     )
+
+    expect(
+      await within(blockedDialog).findByText('系统至少需要保留一名活跃管理员'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(setUserStatusFnMock).toHaveBeenCalledWith({
       data: { id: 'u-1', status: 'disabled' },
     })
 
+    await user.click(
+      within(blockedDialog).getByRole('button', { name: '取消' }),
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    const bobRow = within(screen.getByRole('table')).getAllByRole('row')[2]
     await user.click(within(bobRow).getByRole('button', { name: '启用' }))
+    const enableDialog = await screen.findByRole('alertdialog')
+    expect(within(enableDialog).getByText(/Bob Zhang/)).toBeInTheDocument()
+    await user.click(
+      within(enableDialog).getByRole('button', { name: '确认启用' }),
+    )
 
     await waitFor(() => {
       expect(setUserStatusFnMock).toHaveBeenLastCalledWith({
         data: { id: 'u-2', status: 'active' },
       })
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
     await waitFor(() => {
       expect(

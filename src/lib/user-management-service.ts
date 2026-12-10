@@ -1,25 +1,25 @@
-import { and, asc, count, desc, eq, ne, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
 import * as schema from '../db/schema.ts'
 import type { UserStatus } from '../db/schema.ts'
-import type { AuthInstance } from './auth-shared.ts'
 import { buildPlaceholderEmail, createAuthUser } from './auth-users.ts'
 import { SYSTEM_ROLE_CODES } from './permissions.ts'
 import { createRoleService } from './role-service.ts'
 import type { AppDatabase } from './role-service.ts'
-import { extractManagedStorageKey } from './storage-shared.ts'
+import {
+  cleanupReplacedAvatar,
+  ensurePhoneAvailable,
+  validateAndNormalizePhone,
+} from './user-service-shared.ts'
+import type { QueryableUserDb, UserServiceDeps } from './user-service-shared.ts'
 import {
   normalizeOptionalString,
-  optionalPhoneSchema,
   passwordSchema,
   requiredNameSchema,
   userStatusSchema,
   usernameSchema,
 } from './user-validation.ts'
-
-type QueryableDb = BaseSQLiteDatabase<'async', unknown, typeof schema>
 
 export const DEFAULT_USER_PAGE_SIZE = 10
 export const MAX_USER_PAGE_SIZE = 100
@@ -122,11 +122,7 @@ export interface DeleteUserResult {
   deleted: true
 }
 
-export interface UserManagementServiceDeps {
-  auth?: AuthInstance
-  deleteStorageObject?: (key: string) => Promise<void>
-  publicBaseUrl?: string
-}
+export type UserManagementServiceDeps = UserServiceDeps
 
 function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`)
@@ -202,26 +198,19 @@ function toUserListItem(row: UserJoinRow): UserListItem {
   }
 }
 
-function validateAndNormalizePhone(
-  rawPhone: string | null | undefined,
-): string | null {
-  const normalized = normalizeOptionalString(rawPhone)
-  const parsed = optionalPhoneSchema.safeParse(normalized)
-  if (!parsed.success) {
-    throw new UserManagementError(
-      parsed.error.issues[0]?.message ?? '请输入有效的中国大陆手机号',
-      'VALIDATION_ERROR',
-      400,
-    )
-  }
-  return normalized
+function createPhoneValidationError(message: string): UserManagementError {
+  return new UserManagementError(message, 'VALIDATION_ERROR', 400)
+}
+
+function createPhoneConflictError(message: string): UserManagementError {
+  return new UserManagementError(message, 'CONFLICT', 409)
 }
 
 export function createUserManagementService(
   database: AppDatabase,
   deps: UserManagementServiceDeps = {},
 ) {
-  const db = database as unknown as QueryableDb
+  const db = database as unknown as QueryableUserDb
   const roleService = createRoleService(database)
 
   async function getUserListItemById(id: string): Promise<UserListItem | null> {
@@ -249,28 +238,6 @@ export function createUserManagementService(
       )
     }
     return matched
-  }
-
-  async function ensurePhoneAvailable(
-    phone: string | null,
-    excludeUserId?: string,
-  ): Promise<void> {
-    if (!phone) {
-      return
-    }
-    const condition = excludeUserId
-      ? and(eq(schema.user.phone, phone), ne(schema.user.id, excludeUserId))
-      : eq(schema.user.phone, phone)
-
-    const existing = await db
-      .select({ id: schema.user.id })
-      .from(schema.user)
-      .where(condition)
-      .limit(1)
-
-    if (existing.length > 0) {
-      throw new UserManagementError('该手机号已被其他用户使用', 'CONFLICT', 409)
-    }
   }
 
   async function resolveUniquePlaceholderEmail(
@@ -394,7 +361,10 @@ export function createUserManagementService(
       )
     }
 
-    const phone = validateAndNormalizePhone(input.phone)
+    const phone = validateAndNormalizePhone(
+      input.phone,
+      createPhoneValidationError,
+    )
     const image = normalizeOptionalString(input.image)
     const name = normalizeOptionalString(input.name) ?? displayUsername
     const role = await ensureBuiltInRole(input.roleId)
@@ -409,7 +379,7 @@ export function createUserManagementService(
       throw new UserManagementError('该账号已存在', 'CONFLICT', 409)
     }
 
-    await ensurePhoneAvailable(phone)
+    await ensurePhoneAvailable(db, phone, undefined, createPhoneConflictError)
     const placeholderEmail =
       await resolveUniquePlaceholderEmail(normalizedUsername)
 
@@ -465,40 +435,6 @@ export function createUserManagementService(
     }
   }
 
-  async function cleanupReplacedAvatar(
-    previousImage: string | null,
-    nextImage: string | null,
-  ): Promise<void> {
-    if (
-      !deps.deleteStorageObject ||
-      !previousImage ||
-      previousImage === nextImage
-    ) {
-      return
-    }
-    const previousKey = extractManagedStorageKey(
-      previousImage,
-      'avatars',
-      deps.publicBaseUrl,
-    )
-    if (!previousKey) {
-      return
-    }
-    const nextKey = extractManagedStorageKey(
-      nextImage,
-      'avatars',
-      deps.publicBaseUrl,
-    )
-    if (previousKey === nextKey) {
-      return
-    }
-    try {
-      await deps.deleteStorageObject(previousKey)
-    } catch {
-      return
-    }
-  }
-
   async function updateUser(input: UpdateUserInput): Promise<UserListItem> {
     const existing = await getUserListItemById(input.id)
     if (!existing) {
@@ -520,9 +456,17 @@ export function createUserManagementService(
 
     let nextPhone = existing.phone
     if (input.phone !== undefined) {
-      nextPhone = validateAndNormalizePhone(input.phone)
+      nextPhone = validateAndNormalizePhone(
+        input.phone,
+        createPhoneValidationError,
+      )
       if (nextPhone !== existing.phone) {
-        await ensurePhoneAvailable(nextPhone, existing.id)
+        await ensurePhoneAvailable(
+          db,
+          nextPhone,
+          existing.id,
+          createPhoneConflictError,
+        )
       }
     }
 
@@ -551,7 +495,7 @@ export function createUserManagementService(
       .where(eq(schema.user.id, existing.id))
 
     if (input.image !== undefined) {
-      await cleanupReplacedAvatar(existing.image, nextImage)
+      await cleanupReplacedAvatar(deps, existing.image, nextImage)
     }
 
     const updated = await getUserListItemById(existing.id)
@@ -672,7 +616,7 @@ export function createUserManagementService(
       .where(eq(schema.account.userId, existing.id))
     await db.delete(schema.user).where(eq(schema.user.id, existing.id))
 
-    await cleanupReplacedAvatar(existing.image, null)
+    await cleanupReplacedAvatar(deps, existing.image, null)
 
     return { id: existing.id, deleted: true }
   }

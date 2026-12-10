@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { UseFormRegisterReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
 
 import { AvatarUpload } from '#/components/avatar-upload'
+import { PasswordToggleField } from '#/components/password-toggle-field'
 import { Button } from '#/components/ui/button'
 import {
   Dialog,
@@ -22,18 +23,13 @@ import {
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '#/components/ui/input-group'
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { getErrorMessage } from '#/lib/error-message'
 import { createUserFn, updateUserFn } from '#/lib/user-management'
 import type { AvailableRoleOption, UserListItem } from '#/lib/user-management'
 import {
@@ -48,67 +44,6 @@ import type {
 
 function resolveDefaultRoleId(roles: Array<AvailableRoleOption>): string {
   return roles.find((role) => role.code === 'user')?.id ?? roles.at(0)?.id ?? ''
-}
-
-export function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message
-  }
-  return fallback
-}
-
-interface PasswordToggleInputProps {
-  id: string
-  label: string
-  placeholder: string
-  autoComplete: string
-  registration: UseFormRegisterReturn
-  error?: { message?: string }
-}
-
-export function PasswordToggleField({
-  id,
-  label,
-  placeholder,
-  autoComplete,
-  registration,
-  error,
-}: PasswordToggleInputProps) {
-  const [visible, setVisible] = useState(false)
-
-  return (
-    <Field data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <InputGroup>
-        <InputGroupInput
-          id={id}
-          type={visible ? 'text' : 'password'}
-          autoComplete={autoComplete}
-          placeholder={placeholder}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          {...registration}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            type="button"
-            size="icon-xs"
-            aria-label={visible ? `隐藏${label}` : `显示${label}`}
-            aria-pressed={visible}
-            aria-controls={id}
-            onClick={() => setVisible((prev) => !prev)}
-          >
-            {visible ? (
-              <EyeOff className="size-4" aria-hidden="true" />
-            ) : (
-              <Eye className="size-4" aria-hidden="true" />
-            )}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-      <FieldError id={`${id}-error`} errors={[error]} />
-    </Field>
-  )
 }
 
 interface SharedProfileFieldsProps {

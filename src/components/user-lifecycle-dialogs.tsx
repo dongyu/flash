@@ -3,10 +3,7 @@ import { AlertCircleIcon, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
-import {
-  PasswordToggleField,
-  getErrorMessage,
-} from '#/components/user-form-dialog'
+import { PasswordToggleField } from '#/components/password-toggle-field'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -28,7 +25,12 @@ import {
   DialogTitle,
 } from '#/components/ui/dialog'
 import { FieldError, FieldGroup } from '#/components/ui/field'
-import { deleteUserFn, resetUserPasswordFn } from '#/lib/user-management'
+import { getErrorMessage } from '#/lib/error-message'
+import {
+  deleteUserFn,
+  resetUserPasswordFn,
+  setUserStatusFn,
+} from '#/lib/user-management'
 import type { UserListItem } from '#/lib/user-management'
 import { resetUserPasswordFormSchema } from '#/lib/user-validation'
 import type { ResetUserPasswordFormValues } from '#/lib/user-validation'
@@ -157,6 +159,146 @@ export function ResetPasswordDialog({
   )
 }
 
+interface ConfirmUserActionDialogProps {
+  user: UserListItem | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description: string
+  confirmLabel: string
+  pendingLabel: string
+  confirmVariant?: 'default' | 'destructive'
+  errorFallback: string
+  onConfirm: (user: UserListItem) => Promise<void>
+  onSuccess: () => Promise<void> | void
+}
+
+function ConfirmUserActionDialog({
+  user,
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  pendingLabel,
+  confirmVariant = 'default',
+  errorFallback,
+  onConfirm,
+  onSuccess,
+}: ConfirmUserActionDialogProps) {
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setServerError(null)
+      setIsSubmitting(false)
+    }
+  }, [open, user])
+
+  async function handleConfirm() {
+    if (!user || isSubmitting) {
+      return
+    }
+    setServerError(null)
+    setIsSubmitting(true)
+
+    try {
+      await onConfirm(user)
+      await onSuccess()
+      onOpenChange(false)
+    } catch (error) {
+      setServerError(getErrorMessage(error, errorFallback))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+
+        {serverError ? (
+          <Alert variant="destructive">
+            <AlertCircleIcon />
+            <AlertDescription>{serverError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isSubmitting}>取消</AlertDialogCancel>
+          <AlertDialogAction
+            type="button"
+            variant={confirmVariant}
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
+            onClick={() => void handleConfirm()}
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="animate-spin" aria-hidden="true" />
+                <span>{pendingLabel}</span>
+              </>
+            ) : (
+              confirmLabel
+            )}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+export interface ToggleUserStatusDialogProps {
+  user: UserListItem | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSuccess: () => Promise<void> | void
+}
+
+export function ToggleUserStatusDialog({
+  user,
+  open,
+  onOpenChange,
+  onSuccess,
+}: ToggleUserStatusDialogProps) {
+  const isDisabling = user?.status === 'active'
+  const userLabel = `「${user?.name ?? ''}」（${user?.username ?? ''}）`
+
+  return (
+    <ConfirmUserActionDialog
+      user={user}
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isDisabling ? '确认禁用用户' : '确认启用用户'}
+      description={
+        isDisabling
+          ? `确定要禁用用户${userLabel}吗？禁用后该用户将立即被强制下线且无法继续登录。`
+          : `确定要启用用户${userLabel}吗？启用后该用户将恢复正常登录权限。`
+      }
+      confirmLabel={isDisabling ? '确认禁用' : '确认启用'}
+      pendingLabel={isDisabling ? '禁用中...' : '启用中...'}
+      confirmVariant={isDisabling ? 'destructive' : 'default'}
+      errorFallback={
+        isDisabling ? '禁用用户失败，请稍后重试' : '启用用户失败，请稍后重试'
+      }
+      onConfirm={async (target) => {
+        await setUserStatusFn({
+          data: {
+            id: target.id,
+            status: target.status === 'active' ? 'disabled' : 'active',
+          },
+        })
+      }}
+      onSuccess={onSuccess}
+    />
+  )
+}
+
 export interface DeleteUserDialogProps {
   user: UserListItem | null
   open: boolean
@@ -170,72 +312,21 @@ export function DeleteUserDialog({
   onOpenChange,
   onSuccess,
 }: DeleteUserDialogProps) {
-  const [serverError, setServerError] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setServerError(null)
-      setIsDeleting(false)
-    }
-  }, [open, user])
-
-  async function handleConfirmDelete() {
-    if (!user || isDeleting) {
-      return
-    }
-    setServerError(null)
-    setIsDeleting(true)
-
-    try {
-      await deleteUserFn({ data: { id: user.id } })
-      await onSuccess()
-      onOpenChange(false)
-    } catch (error) {
-      setServerError(getErrorMessage(error, '删除用户失败，请稍后重试'))
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>确认删除用户</AlertDialogTitle>
-          <AlertDialogDescription>
-            确定要永久删除用户「{user?.name ?? ''}」（{user?.username ?? ''}
-            ）吗？此操作不可撤销，将清除该用户的账号信息与全部活跃会话。
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        {serverError ? (
-          <Alert variant="destructive">
-            <AlertCircleIcon />
-            <AlertDescription>{serverError}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>取消</AlertDialogCancel>
-          <AlertDialogAction
-            type="button"
-            variant="destructive"
-            disabled={isDeleting}
-            aria-busy={isDeleting}
-            onClick={() => void handleConfirmDelete()}
-          >
-            {isDeleting ? (
-              <>
-                <Loader2 className="animate-spin" aria-hidden="true" />
-                <span>删除中...</span>
-              </>
-            ) : (
-              '确认删除'
-            )}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmUserActionDialog
+      user={user}
+      open={open}
+      onOpenChange={onOpenChange}
+      title="确认删除用户"
+      description={`确定要永久删除用户「${user?.name ?? ''}」（${user?.username ?? ''}）吗？此操作不可撤销，将清除该用户的账号信息与全部活跃会话。`}
+      confirmLabel="确认删除"
+      pendingLabel="删除中..."
+      confirmVariant="destructive"
+      errorFallback="删除用户失败，请稍后重试"
+      onConfirm={async (target) => {
+        await deleteUserFn({ data: { id: target.id } })
+      }}
+      onSuccess={onSuccess}
+    />
   )
 }
