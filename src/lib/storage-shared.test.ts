@@ -8,6 +8,7 @@ import {
   createSignedProxyUrl,
   decodeStorageKeyParam,
   encodeObjectPath,
+  extractManagedStorageKey,
   generatePresignedUrl,
   isPrivateObject,
   normalizeStorageKey,
@@ -274,5 +275,38 @@ describe('presigned URL signing and verification', () => {
         requestUrl: 'http://localhost:3000/api/storage/presign',
       }),
     ).rejects.toThrow('Invalid object key')
+  })
+
+  it('extracts managed storage keys only under the required prefix', () => {
+    expect(
+      extractManagedStorageKey(
+        '/api/files/avatars/123-user%201.png',
+        'avatars',
+      ),
+    ).toBe('avatars/123-user 1.png')
+    expect(
+      extractManagedStorageKey(
+        'http://localhost:3000/api/files/avatars/123.png?v=1',
+        'avatars',
+        'https://cdn.example.com',
+      ),
+    ).toBe('avatars/123.png')
+    expect(
+      extractManagedStorageKey(
+        'https://cdn.example.com/avatars/456.webp',
+        'avatars',
+        'https://cdn.example.com/',
+      ),
+    ).toBe('avatars/456.webp')
+    expect(
+      extractManagedStorageKey('/api/files/uploads/doc.pdf', 'avatars'),
+    ).toBeNull()
+    expect(
+      extractManagedStorageKey(
+        'https://external.example.com/avatars/ext.png',
+        'avatars',
+        'https://cdn.example.com',
+      ),
+    ).toBeNull()
   })
 })

@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { cn } from 'cn'
 import { z } from 'zod'
 
+import { PasswordToggleField } from '#/components/password-toggle-field'
 import { Button } from '#/components/ui/button'
 import {
   Field,
@@ -13,13 +14,8 @@ import {
   FieldLabel,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '#/components/ui/input-group'
 import { authClient } from '#/lib/auth-client'
+import { usernameSchema } from '#/lib/user-validation'
 
 const CREDENTIAL_ERROR_CODES = new Set([
   'INVALID_USERNAME_OR_PASSWORD',
@@ -32,6 +28,8 @@ const CREDENTIAL_ERROR_CODES = new Set([
 const CREDENTIAL_ERROR_MESSAGE_PATTERN =
   /invalid.*(username|password)|user not found/i
 
+const DISABLED_ERROR_MESSAGE_PATTERN = /账号已被禁用|user[_ ]disabled/i
+
 interface SignInErrorShape {
   code?: string
   message?: string
@@ -39,6 +37,18 @@ interface SignInErrorShape {
 }
 
 function resolveSignInErrorMessage(error: SignInErrorShape): string {
+  if (
+    error.code === 'USER_DISABLED' ||
+    (error.status === 403 &&
+      (!error.code || error.code === 'USER_DISABLED') &&
+      (!error.message || DISABLED_ERROR_MESSAGE_PATTERN.test(error.message))) ||
+    (!error.status &&
+      !error.code &&
+      DISABLED_ERROR_MESSAGE_PATTERN.test(error.message ?? ''))
+  ) {
+    return '账号已被禁用，无法登录'
+  }
+
   if (
     error.status === 401 ||
     (error.code && CREDENTIAL_ERROR_CODES.has(error.code)) ||
@@ -53,13 +63,7 @@ function resolveSignInErrorMessage(error: SignInErrorShape): string {
 }
 
 const loginSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, '请输入账号')
-    .min(3, '账号长度至少为 3 个字符')
-    .max(30, '账号长度不能超过 30 个字符')
-    .regex(/^[a-zA-Z0-9_.]+$/, '账号只能包含字母、数字、下划线和点号'),
+  username: usernameSchema,
   password: z.string().min(1, '请输入密码'),
 })
 
@@ -71,11 +75,10 @@ interface LoginFormProps extends React.ComponentProps<'form'> {
 
 export function LoginForm({ className, onSuccess, ...props }: LoginFormProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
   const {
-    register,
+    control,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     mode: 'all',
@@ -123,50 +126,35 @@ export function LoginForm({ className, onSuccess, ...props }: LoginFormProps) {
             请输入您的账号和密码以继续
           </p>
         </div>
-        <Field data-invalid={!!errors.username}>
-          <FieldLabel htmlFor="username">账号</FieldLabel>
-          <Input
-            id="username"
-            type="text"
-            autoComplete="username"
-            placeholder="请输入账号"
-            aria-invalid={!!errors.username}
-            aria-describedby={errors.username ? 'username-error' : undefined}
-            {...register('username')}
-          />
-          <FieldError id="username-error" errors={[errors.username]} />
-        </Field>
-        <Field data-invalid={!!errors.password}>
-          <FieldLabel htmlFor="password">密码</FieldLabel>
-          <InputGroup>
-            <InputGroupInput
-              id="password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              placeholder="请输入密码"
-              aria-invalid={!!errors.password}
-              aria-describedby={errors.password ? 'password-error' : undefined}
-              {...register('password')}
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                type="button"
-                size="icon-xs"
-                aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                aria-pressed={showPassword}
-                aria-controls="password"
-                onClick={() => setShowPassword((prev) => !prev)}
-              >
-                {showPassword ? (
-                  <EyeOff className="size-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="size-4" aria-hidden="true" />
-                )}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-          <FieldError id="password-error" errors={[errors.password]} />
-        </Field>
+        <Controller
+          name="username"
+          control={control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={!!fieldState.error}>
+              <FieldLabel htmlFor="username">账号</FieldLabel>
+              <Input
+                id="username"
+                type="text"
+                autoComplete="username"
+                placeholder="请输入账号"
+                aria-invalid={!!fieldState.error}
+                aria-describedby={
+                  fieldState.error ? 'username-error' : undefined
+                }
+                {...field}
+              />
+              <FieldError id="username-error" errors={[fieldState.error]} />
+            </Field>
+          )}
+        />
+        <PasswordToggleField
+          id="password"
+          label="密码"
+          placeholder="请输入密码"
+          autoComplete="current-password"
+          control={control}
+          name="password"
+        />
         {errorMessage ? <FieldError>{errorMessage}</FieldError> : null}
         <Field>
           <Button

@@ -193,6 +193,51 @@ export function buildObjectAccessUrl(
   return `/api/files/${encoded}`
 }
 
+export function extractManagedStorageKey(
+  accessUrl: string | null | undefined,
+  requiredPrefix: string,
+  publicBaseUrl?: string,
+): string | null {
+  if (!accessUrl) return null
+  const trimmed = accessUrl.trim()
+  if (!trimmed) return null
+
+  const normalizedPrefix = normalizeStorageKey(requiredPrefix)
+  const strippedQuery = trimmed.split(/[?#]/)[0] ?? ''
+
+  let rawKey: string | null = null
+  if (strippedQuery.startsWith('/api/files/')) {
+    rawKey = strippedQuery.slice('/api/files/'.length)
+  } else if (
+    publicBaseUrl &&
+    strippedQuery.startsWith(`${publicBaseUrl.replace(/\/+$/, '')}/`)
+  ) {
+    const normalizedBase = publicBaseUrl.replace(/\/+$/, '')
+    rawKey = strippedQuery.slice(normalizedBase.length + 1)
+  } else {
+    try {
+      const parsed = new URL(strippedQuery)
+      if (parsed.pathname.startsWith('/api/files/')) {
+        rawKey = parsed.pathname.slice('/api/files/'.length)
+      }
+    } catch {
+      return null
+    }
+  }
+
+  if (!rawKey) return null
+  const decodedKey = decodeStorageKeyParam(rawKey)
+  if (!decodedKey) return null
+  if (
+    normalizedPrefix &&
+    decodedKey !== normalizedPrefix &&
+    !decodedKey.startsWith(`${normalizedPrefix}/`)
+  ) {
+    return null
+  }
+  return decodedKey
+}
+
 function encodeRfc3986(value: string): string {
   return encodeURIComponent(value).replace(
     /[!'()*]/g,

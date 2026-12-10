@@ -14,6 +14,8 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import * as schema from './schema.ts'
 import { createAuth } from '../lib/auth-shared.ts'
 import type { AuthInstance } from '../lib/auth-shared.ts'
+import { createAuthUser } from '../lib/auth-users.ts'
+import { createRoleService } from '../lib/role-service.ts'
 
 const LOCAL_D1_FALLBACK_ID = '00000000-0000-4000-8000-000000000001'
 
@@ -21,6 +23,13 @@ export const DEFAULT_SEED_USER = {
   username: 'demo',
   name: 'Demo User',
   email: 'demo@flash.local',
+  password: 'Password123!',
+} as const
+
+export const DEFAULT_SEED_REGULAR_USER = {
+  username: 'user',
+  name: 'Regular User',
+  email: 'user@flash.local',
   password: 'Password123!',
 } as const
 
@@ -36,11 +45,15 @@ export interface SeedDevUserOptions {
   auth: AuthInstance
 }
 
-export interface SeedDevUserResult {
+export interface SeedAccountResult {
   created: boolean
   username: string
   email: string
   password: string
+}
+
+export interface SeedDevUserResult extends SeedAccountResult {
+  regularUser: SeedAccountResult
 }
 
 export interface ResolveSeedTargetOptions {
@@ -235,18 +248,39 @@ export async function resolveSeedDatabase(
   }
 }
 
-export async function seedDevUser({
+interface SeedAccountSpec {
+  username: string
+  name: string
+  email: string
+  password: string
+}
+
+async function ensureSeedAccount({
   db,
   auth,
-}: SeedDevUserOptions): Promise<SeedDevUserResult> {
-  const username = DEFAULT_SEED_USER.username.trim()
+  account,
+  roleId,
+  enforceRole,
+}: {
+  db: SeedDatabase
+  auth: AuthInstance
+  account: SeedAccountSpec
+  roleId: string
+  enforceRole: boolean
+}): Promise<SeedAccountResult> {
+  const queryDb = db as unknown as QueryableSeedDatabase
+  const username = account.username.trim()
   const normalizedUsername = username.toLowerCase()
-  const email = DEFAULT_SEED_USER.email.trim().toLowerCase()
-  const name = DEFAULT_SEED_USER.name.trim()
-  const password = DEFAULT_SEED_USER.password
+  const email = account.email.trim().toLowerCase()
+  const name = account.name.trim()
+  const password = account.password
 
-  const existing = await (db as unknown as QueryableSeedDatabase)
-    .select({ id: schema.user.id })
+  const existingRows = await queryDb
+    .select({
+      id: schema.user.id,
+      roleId: schema.user.roleId,
+      status: schema.user.status,
+    })
     .from(schema.user)
     .where(
       or(
@@ -256,7 +290,22 @@ export async function seedDevUser({
     )
     .limit(1)
 
-  if (existing.length > 0) {
+  if (existingRows.length > 0) {
+    const existing = existingRows[0]
+    const shouldUpdateRole = enforceRole
+      ? existing.roleId !== roleId
+      : !existing.roleId
+    const shouldUpdateStatus = enforceRole && existing.status !== 'active'
+    if (shouldUpdateRole || shouldUpdateStatus) {
+      await queryDb
+        .update(schema.user)
+        .set({
+          ...(shouldUpdateRole ? { roleId } : {}),
+          ...(shouldUpdateStatus ? { status: 'active' } : {}),
+        })
+        .where(eq(schema.user.id, existing.id))
+    }
+
     return {
       created: false,
       username: normalizedUsername,
@@ -265,13 +314,15 @@ export async function seedDevUser({
     }
   }
 
-  await auth.api.signUpEmail({
-    body: {
-      email,
-      password,
-      name,
-      username,
-    },
+  await createAuthUser({
+    auth,
+    db,
+    username,
+    password,
+    name,
+    email,
+    roleId,
+    status: 'active',
   })
 
   return {
@@ -279,6 +330,35 @@ export async function seedDevUser({
     username: normalizedUsername,
     email,
     password,
+  }
+}
+
+export async function seedDevUser({
+  db,
+  auth,
+}: SeedDevUserOptions): Promise<SeedDevUserResult> {
+  const roleService = createRoleService(db)
+  const { admin, user } = await roleService.ensureSystemRoles()
+
+  const adminResult = await ensureSeedAccount({
+    db,
+    auth,
+    account: DEFAULT_SEED_USER,
+    roleId: admin.id,
+    enforceRole: true,
+  })
+
+  const regularResult = await ensureSeedAccount({
+    db,
+    auth,
+    account: DEFAULT_SEED_REGULAR_USER,
+    roleId: user.id,
+    enforceRole: false,
+  })
+
+  return {
+    ...adminResult,
+    regularUser: regularResult,
   }
 }
 
@@ -296,9 +376,15 @@ async function runSeedCli() {
     })
 
     const result = await seedDevUser({ db, auth })
-    const statusLabel = result.created ? 'Created' : 'Already exists'
+    const adminLabel = result.created ? 'Created' : 'Already exists'
+    const regularLabel = result.regularUser.created
+      ? 'Created'
+      : 'Already exists'
     console.log(
-      `[db:seed] (${target}) ${statusLabel}: username="${result.username}", password="${result.password}", email="${result.email}"`,
+      `[db:seed] (${target}) [admin] ${adminLabel}: username="${result.username}", password="${result.password}", email="${result.email}"`,
+    )
+    console.log(
+      `[db:seed] (${target}) [user] ${regularLabel}: username="${result.regularUser.username}", password="${result.regularUser.password}", email="${result.regularUser.email}"`,
     )
   } finally {
     await dispose()

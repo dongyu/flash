@@ -50,11 +50,15 @@ function getDefaultCache(): Cache | undefined {
   return (caches as CacheStorage & { default?: Cache }).default
 }
 
+export function getStoragePublicUrl(): string | undefined {
+  return readEnvVar('R2_PUBLIC_URL')
+}
+
 export function getObjectUrl(
   key: string,
   visibility: ObjectVisibility = 'public',
 ): string {
-  return buildObjectAccessUrl(key, visibility, readEnvVar('R2_PUBLIC_URL'))
+  return buildObjectAccessUrl(key, visibility, getStoragePublicUrl())
 }
 
 export async function uploadObject(

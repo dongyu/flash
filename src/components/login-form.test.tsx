@@ -297,6 +297,47 @@ describe('LoginForm', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 
+  it('surfaces disabled account message when signIn fails with USER_DISABLED or 403 disabled error', async () => {
+    const user = userEvent.setup()
+    const onSuccess = vi.fn()
+
+    signInUsernameMock
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          code: 'USER_DISABLED',
+          message: '账号已被禁用，无法登录',
+          status: 403,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          status: 403,
+          message: '账号已被禁用，无法登录',
+        },
+      })
+
+    render(<LoginForm onSuccess={onSuccess} />)
+
+    await user.type(screen.getByLabelText('账号'), 'disabled_user')
+    await user.type(screen.getByLabelText('密码'), 'Password123!')
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '账号已被禁用，无法登录',
+    )
+    expect(onSuccess).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: '登录' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '账号已被禁用，无法登录',
+    )
+    expect(onSuccess).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '登录' })).toBeEnabled()
+  })
+
   it('shows a friendly Chinese retry error when a network or server error occurs', async () => {
     const user = userEvent.setup()
     const onSuccess = vi.fn()
