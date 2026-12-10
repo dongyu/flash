@@ -1,15 +1,20 @@
 // @vitest-environment node
 import { eq } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as schema from '#/db/schema'
 import { createAuthUser } from '#/lib/auth-users'
 import { AuthorizationError } from '#/lib/permissions'
 import { createRoleService } from '#/lib/role-service'
-import { createUserManagementService } from '#/lib/user-management-service'
 import {
+  createUserManagementService,
+  UserManagementError,
+} from '#/lib/user-management-service'
+import {
+  createUserWithAuth,
   listAvailableRolesWithAuth,
   listUsersWithAuth,
+  updateUserWithAuth,
 } from '#/lib/user-management.server'
 import { createTestAuthContext, extractCookieHeader } from '#/test/auth-sqlite'
 
@@ -283,6 +288,385 @@ describe('userManagementService', () => {
         code: 'UNAUTHORIZED',
         status: 401,
       })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('creates a user with placeholder email, default name, nullable phone, and allows signing in', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { user } = await roleService.ensureSystemRoles()
+      const userService = createUserManagementService(db, { auth })
+
+      const created = await userService.createUser({
+        username: '  New.User_01  ',
+        password: 'Password123!',
+        name: '   ',
+        phone: '   ',
+        roleId: user.id,
+        image: '/api/files/avatars/avatar-1.png',
+      })
+
+      expect(created.username).toBe('new.user_01')
+      expect(created.name).toBe('New.User_01')
+      expect(created.email).toBe('new.user_01@flash.local')
+      expect(created.phone).toBeNull()
+      expect(created.image).toBe('/api/files/avatars/avatar-1.png')
+      expect(created.status).toBe('active')
+      expect(created.role).toEqual({
+        id: user.id,
+        code: 'user',
+        name: '普通用户',
+      })
+
+      const second = await userService.createUser({
+        username: 'second_user',
+        password: 'Password123!',
+        name: 'Second User',
+        phone: '',
+        roleId: user.id,
+      })
+      expect(second.phone).toBeNull()
+
+      const signInResponse = await auth.handler(
+        new Request('http://localhost:3000/api/auth/sign-in/username', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            username: 'New.User_01',
+            password: 'Password123!',
+          }),
+        }),
+      )
+      expect(signInResponse.status).toBe(200)
+      const signInJson: { user?: { username?: string } } =
+        await signInResponse.json()
+      expect(signInJson.user?.username).toBe('new.user_01')
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('rejects duplicate usernames (case-insensitive), duplicate/invalid phones, short passwords, and non-built-in roles on create', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { user } = await roleService.ensureSystemRoles()
+      const customRole = await roleService.createRole({
+        code: 'auditor',
+        name: '审计员',
+      })
+      const userService = createUserManagementService(db, { auth })
+
+      await userService.createUser({
+        username: 'Alice.Ops',
+        password: 'Password123!',
+        phone: '13800138000',
+        roleId: user.id,
+      })
+
+      await expect(
+        userService.createUser({
+          username: 'alice.ops',
+          password: 'Password123!',
+          roleId: user.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'CONFLICT',
+        status: 409,
+      })
+
+      await expect(
+        userService.createUser({
+          username: 'bob_ops',
+          password: 'Password123!',
+          phone: '13800138000',
+          roleId: user.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'CONFLICT',
+        status: 409,
+      })
+
+      await expect(
+        userService.createUser({
+          username: 'bob_ops',
+          password: 'Password123!',
+          phone: '12345678901',
+          roleId: user.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+
+      await expect(
+        userService.createUser({
+          username: 'bob_ops',
+          password: 'short',
+          roleId: user.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+
+      await expect(
+        userService.createUser({
+          username: 'bob_ops',
+          password: 'Password123!',
+          roleId: customRole.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('updates user fields while keeping username immutable and cleaning up old managed avatars', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+      const deleteStorageObject = vi.fn().mockResolvedValue(undefined)
+      const userService = createUserManagementService(db, {
+        auth,
+        deleteStorageObject,
+        publicBaseUrl: 'https://cdn.example.com',
+      })
+
+      const target = await userService.createUser({
+        username: 'Target_User',
+        password: 'Password123!',
+        name: 'Target Original',
+        phone: '13800138001',
+        roleId: user.id,
+        image: '/api/files/avatars/old-avatar.png',
+      })
+
+      const updated = await userService.updateUser({
+        id: target.id,
+        name: 'Target Updated',
+        phone: '',
+        roleId: admin.id,
+        image: 'https://cdn.example.com/avatars/new%20avatar.png',
+        ...({ username: 'mutated_name' } as Record<string, unknown>),
+      })
+
+      expect(updated.username).toBe('target_user')
+      expect(updated.name).toBe('Target Updated')
+      expect(updated.phone).toBeNull()
+      expect(updated.role?.id).toBe(admin.id)
+      expect(updated.image).toBe(
+        'https://cdn.example.com/avatars/new%20avatar.png',
+      )
+      expect(deleteStorageObject).toHaveBeenCalledTimes(1)
+      expect(deleteStorageObject).toHaveBeenCalledWith('avatars/old-avatar.png')
+
+      deleteStorageObject.mockRejectedValueOnce(
+        new Error('R2 temporary outage'),
+      )
+      const cleared = await userService.updateUser({
+        id: target.id,
+        image: null,
+      })
+      expect(cleared.image).toBeNull()
+      expect(deleteStorageObject).toHaveBeenCalledTimes(2)
+      expect(deleteStorageObject).toHaveBeenLastCalledWith(
+        'avatars/new avatar.png',
+      )
+
+      const withExternalImage = await userService.updateUser({
+        id: target.id,
+        image: 'https://external.example.com/avatars/ext.png',
+      })
+      expect(withExternalImage.image).toBe(
+        'https://external.example.com/avatars/ext.png',
+      )
+      await userService.updateUser({
+        id: target.id,
+        image: null,
+      })
+      expect(deleteStorageObject).toHaveBeenCalledTimes(2)
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('prevents demoting the last active admin and enforces phone uniqueness on update', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+      const userService = createUserManagementService(db, { auth })
+
+      const onlyAdmin = await userService.createUser({
+        username: 'only_admin',
+        password: 'Password123!',
+        phone: '13800138010',
+        roleId: admin.id,
+      })
+      const member = await userService.createUser({
+        username: 'member_one',
+        password: 'Password123!',
+        phone: '13800138011',
+        roleId: user.id,
+      })
+
+      await expect(
+        userService.updateUser({
+          id: onlyAdmin.id,
+          roleId: user.id,
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      await expect(
+        userService.updateUser({
+          id: member.id,
+          phone: '13800138010',
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'CONFLICT',
+        status: 409,
+      })
+
+      await expect(
+        userService.updateUser({
+          id: member.id,
+          name: '   ',
+        }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+
+      const secondAdmin = await userService.createUser({
+        username: 'second_admin',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      const demoted = await userService.updateUser({
+        id: secondAdmin.id,
+        roleId: user.id,
+      })
+      expect(demoted.role?.code).toBe('user')
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('enforces user:manage permission on createUserWithAuth and updateUserWithAuth', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+
+      await createAuthUser({
+        auth,
+        db,
+        username: 'admin_actor',
+        password: 'Password123!',
+        roleId: admin.id,
+      })
+      await createAuthUser({
+        auth,
+        db,
+        username: 'member_actor',
+        password: 'Password123!',
+        roleId: user.id,
+      })
+
+      async function signInHeaders(username: string) {
+        const response = await auth.handler(
+          new Request('http://localhost:3000/api/auth/sign-in/username', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ username, password: 'Password123!' }),
+          }),
+        )
+        const cookie = extractCookieHeader(response.headers.get('set-cookie'))
+        return new Headers({ cookie })
+      }
+
+      await expect(
+        createUserWithAuth(
+          new Headers(),
+          {
+            username: 'x_user',
+            password: 'Password123!',
+            roleId: user.id,
+          },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'UNAUTHORIZED',
+        status: 401,
+      })
+
+      const memberHeaders = await signInHeaders('member_actor')
+      await expect(
+        createUserWithAuth(
+          memberHeaders,
+          {
+            username: 'x_user',
+            password: 'Password123!',
+            roleId: user.id,
+          },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      const adminHeaders = await signInHeaders('admin_actor')
+      const created = await createUserWithAuth(
+        adminHeaders,
+        {
+          username: 'managed_user',
+          password: 'Password123!',
+          roleId: user.id,
+        },
+        { db, auth },
+      )
+      expect(created.username).toBe('managed_user')
+
+      await expect(
+        updateUserWithAuth(
+          memberHeaders,
+          { id: created.id, name: 'Blocked' },
+          { db, auth },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      const updated = await updateUserWithAuth(
+        adminHeaders,
+        { id: created.id, name: 'Managed Updated' },
+        { db, auth },
+      )
+      expect(updated.name).toBe('Managed Updated')
     } finally {
       sqlite.close()
     }

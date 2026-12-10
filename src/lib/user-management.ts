@@ -4,16 +4,24 @@ import { z } from 'zod'
 
 import type {
   AvailableRoleOption,
+  CreateUserInput,
   ListUsersQuery,
   ListUsersResult,
+  UpdateUserInput,
   UserListItem,
   UserRoleSummary,
 } from '#/lib/user-management-service'
+import {
+  createUserPayloadSchema,
+  updateUserPayloadSchema,
+} from '#/lib/user-validation'
 
 export type {
   AvailableRoleOption,
+  CreateUserInput,
   ListUsersQuery,
   ListUsersResult,
+  UpdateUserInput,
   UserListItem,
   UserRoleSummary,
 }
@@ -50,3 +58,35 @@ export const listAvailableRolesFn = createServerFn({ method: 'GET' }).handler(
       return listAvailableRolesWithAuth(getRequestHeaders())
     }),
 )
+
+export const createUserFn = createServerFn({ method: 'POST' })
+  .validator((input: CreateUserInput): CreateUserInput => {
+    return createUserPayloadSchema.parse(input)
+  })
+  .handler(async ({ data }): Promise<UserListItem> =>
+    Sentry.startSpan({ name: 'users.create' }, async () => {
+      const [{ getRequestHeaders }, { createUserWithAuth }] = await Promise.all(
+        [
+          import('@tanstack/react-start/server'),
+          import('#/lib/user-management.server'),
+        ],
+      )
+      return createUserWithAuth(getRequestHeaders(), data)
+    }),
+  )
+
+export const updateUserFn = createServerFn({ method: 'POST' })
+  .validator((input: UpdateUserInput): UpdateUserInput => {
+    return updateUserPayloadSchema.parse(input)
+  })
+  .handler(async ({ data }): Promise<UserListItem> =>
+    Sentry.startSpan({ name: 'users.update' }, async () => {
+      const [{ getRequestHeaders }, { updateUserWithAuth }] = await Promise.all(
+        [
+          import('@tanstack/react-start/server'),
+          import('#/lib/user-management.server'),
+        ],
+      )
+      return updateUserWithAuth(getRequestHeaders(), data)
+    }),
+  )

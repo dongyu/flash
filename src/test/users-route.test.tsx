@@ -33,6 +33,8 @@ const {
   signInUsernameMock,
   listUsersFnMock,
   listAvailableRolesFnMock,
+  createUserFnMock,
+  updateUserFnMock,
 } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
   getSidebarDefaultOpenMock: vi.fn(),
@@ -40,6 +42,8 @@ const {
   signInUsernameMock: vi.fn(),
   listUsersFnMock: vi.fn(),
   listAvailableRolesFnMock: vi.fn(),
+  createUserFnMock: vi.fn(),
+  updateUserFnMock: vi.fn(),
 }))
 
 vi.mock('#/lib/auth-session', () => ({
@@ -62,10 +66,13 @@ vi.mock('#/lib/auth-client', () => ({
 vi.mock('#/lib/user-management', () => ({
   listUsersFn: listUsersFnMock,
   listAvailableRolesFn: listAvailableRolesFnMock,
+  createUserFn: createUserFnMock,
+  updateUserFn: updateUserFnMock,
 }))
 
 const originalMatchMedia = window.matchMedia
 const originalImage = window.Image
+const originalFetch = globalThis.fetch
 
 function createUsersTestRouter(initialEntry = '/settings/users') {
   const rootRoute = createRootRoute({
@@ -242,6 +249,8 @@ beforeEach(() => {
   signInUsernameMock.mockReset()
   listUsersFnMock.mockReset()
   listAvailableRolesFnMock.mockReset()
+  createUserFnMock.mockReset()
+  updateUserFnMock.mockReset()
 
   getServerSessionMock.mockResolvedValue({ user: adminSessionUser })
   getSidebarDefaultOpenMock.mockResolvedValue(true)
@@ -253,6 +262,7 @@ beforeEach(() => {
 afterEach(() => {
   window.matchMedia = originalMatchMedia
   window.Image = originalImage
+  globalThis.fetch = originalFetch
 })
 
 describe('/settings/users route and user table', () => {
@@ -472,5 +482,217 @@ describe('/settings/users route and user table', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       '加载用户列表失败，请稍后重试',
     )
+  })
+
+  it('validates and submits the create user dialog with avatar upload and refreshes the user list', async () => {
+    const user = userEvent.setup()
+    const createdUser: UserListItem = {
+      id: 'u-3',
+      username: 'new.user',
+      name: 'new.user',
+      email: 'new.user@flash.local',
+      phone: '13900139000',
+      image: '/api/files/avatars/new-user.png',
+      status: 'active',
+      role: { id: 'role_admin', code: 'admin', name: '管理员' },
+      createdAt: '2026-01-06T10:00:00.000Z',
+    }
+
+    listUsersFnMock
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+      .mockResolvedValueOnce(makeUsersResponse([createdUser, ...sampleUsers]))
+    createUserFnMock.mockResolvedValue(createdUser)
+
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          key: 'avatars/new-user.png',
+          url: '/api/files/avatars/new-user.png',
+          visibility: 'public',
+        },
+        { status: 201 },
+      ),
+    )
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    await screen.findByRole('table')
+    await user.click(screen.getByRole('button', { name: '新建用户' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: '新建用户' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: '创建用户' }))
+    expect(await within(dialog).findByText('请输入账号')).toBeInTheDocument()
+    expect(within(dialog).getByText('请输入密码')).toBeInTheDocument()
+    expect(within(dialog).getByText('请再次输入密码')).toBeInTheDocument()
+    expect(createUserFnMock).not.toHaveBeenCalled()
+
+    await user.type(within(dialog).getByLabelText('账号'), 'new.user')
+    await user.type(within(dialog).getByLabelText('密码'), 'Password123')
+    await user.type(within(dialog).getByLabelText('确认密码'), 'Mismatch123')
+    await user.type(within(dialog).getByLabelText('手机号'), '12345')
+    await user.click(within(dialog).getByRole('button', { name: '创建用户' }))
+
+    expect(
+      await within(dialog).findByText('两次输入的密码不一致'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('请输入有效的中国大陆手机号'),
+    ).toBeInTheDocument()
+    expect(createUserFnMock).not.toHaveBeenCalled()
+
+    await user.clear(within(dialog).getByLabelText('确认密码'))
+    await user.type(within(dialog).getByLabelText('确认密码'), 'Password123')
+    await user.clear(within(dialog).getByLabelText('手机号'))
+    await user.type(within(dialog).getByLabelText('手机号'), '13900139000')
+
+    const avatarFile = new File(['png'], 'avatar.png', { type: 'image/png' })
+    await user.upload(within(dialog).getByLabelText('选择头像文件'), avatarFile)
+    expect(
+      await within(dialog).findByRole('img', { name: 'new.user' }),
+    ).toHaveAttribute('src', '/api/files/avatars/new-user.png')
+
+    const roleCombobox = within(dialog).getByRole('combobox', { name: '角色' })
+    await user.click(roleCombobox)
+    const adminOption = await screen.findByRole('option', { name: '管理员' })
+    await user.click(adminOption)
+
+    await user.click(within(dialog).getByRole('button', { name: '创建用户' }))
+
+    await waitFor(() => {
+      expect(createUserFnMock).toHaveBeenCalledWith({
+        data: {
+          username: 'new.user',
+          password: 'Password123',
+          name: null,
+          phone: '13900139000',
+          roleId: 'role_admin',
+          image: '/api/files/avatars/new-user.png',
+        },
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(await screen.findAllByText('new.user')).toHaveLength(2)
+    expect(screen.getByText('13900139000')).toBeInTheDocument()
+  })
+
+  it('surfaces server error in create user dialog without closing', async () => {
+    const user = userEvent.setup()
+    createUserFnMock.mockRejectedValue(new Error('该账号已存在'))
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    await screen.findByRole('table')
+    await user.click(screen.getByRole('button', { name: '新建用户' }))
+
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('账号'), 'demo')
+    await user.type(within(dialog).getByLabelText('密码'), 'Password123')
+    await user.type(within(dialog).getByLabelText('确认密码'), 'Password123')
+    await user.click(within(dialog).getByRole('button', { name: '创建用户' }))
+
+    expect(await within(dialog).findByText('该账号已存在')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('opens edit user dialog with read-only username, clears phone/avatar, updates role, and refreshes list', async () => {
+    const user = userEvent.setup()
+    const updatedDemo: UserListItem = {
+      ...sampleUsers[0],
+      name: 'Demo Renamed',
+      phone: null,
+      image: null,
+      role: { id: 'role_user', code: 'user', name: '普通用户' },
+    }
+
+    listUsersFnMock
+      .mockResolvedValueOnce(makeUsersResponse(sampleUsers))
+      .mockResolvedValueOnce(makeUsersResponse([updatedDemo, sampleUsers[1]]))
+    updateUserFnMock.mockResolvedValue(updatedDemo)
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    const table = await screen.findByRole('table')
+    const rows = within(table).getAllByRole('row')
+    const demoRow = rows[1]
+
+    await user.click(within(demoRow).getByRole('button', { name: '编辑' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByRole('heading', { name: '编辑用户' }),
+    ).toBeInTheDocument()
+
+    const usernameInput = within(dialog).getByLabelText('账号')
+    expect(usernameInput).toHaveValue('demo')
+    expect(usernameInput).toBeDisabled()
+
+    const nameInput = within(dialog).getByLabelText('昵称')
+    expect(nameInput).toHaveValue('Demo Admin')
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Demo Renamed')
+
+    const phoneInput = within(dialog).getByLabelText('手机号')
+    expect(phoneInput).toHaveValue('13800138000')
+    await user.clear(phoneInput)
+
+    await user.click(within(dialog).getByRole('button', { name: '清除头像' }))
+
+    const roleCombobox = within(dialog).getByRole('combobox', { name: '角色' })
+    await user.click(roleCombobox)
+    const userOption = await screen.findByRole('option', { name: '普通用户' })
+    await user.click(userOption)
+
+    await user.click(within(dialog).getByRole('button', { name: '保存修改' }))
+
+    await waitFor(() => {
+      expect(updateUserFnMock).toHaveBeenCalledWith({
+        data: {
+          id: 'u-1',
+          name: 'Demo Renamed',
+          phone: null,
+          roleId: 'role_user',
+          image: null,
+        },
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    expect(await screen.findByText('Demo Renamed')).toBeInTheDocument()
+  })
+
+  it('surfaces server error in edit user dialog without closing', async () => {
+    const user = userEvent.setup()
+    updateUserFnMock.mockRejectedValue(
+      new Error('系统至少需要保留一名活跃管理员'),
+    )
+
+    const router = createUsersTestRouter('/settings/users')
+    render(<RouterProvider router={router} />)
+
+    const table = await screen.findByRole('table')
+    const demoRow = within(table).getAllByRole('row')[1]
+    await user.click(within(demoRow).getByRole('button', { name: '编辑' }))
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: '保存修改' }))
+
+    expect(
+      await within(dialog).findByText('系统至少需要保留一名活跃管理员'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

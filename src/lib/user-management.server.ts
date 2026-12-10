@@ -7,16 +7,22 @@ import type { AuthInstance } from '#/lib/auth-shared'
 import { PERMISSIONS, requirePermission } from '#/lib/permissions'
 import type { Permission } from '#/lib/permissions'
 import type { AppDatabase } from '#/lib/role-service'
+import { deleteObject, getStoragePublicUrl } from '#/lib/storage'
 import { createUserManagementService } from '#/lib/user-management-service'
 import type {
   AvailableRoleOption,
+  CreateUserInput,
   ListUsersQuery,
   ListUsersResult,
+  UpdateUserInput,
+  UserListItem,
 } from '#/lib/user-management-service'
 
 export interface ServerDeps {
   db?: AppDatabase
   auth?: AuthInstance
+  deleteStorageObject?: (key: string) => Promise<void>
+  publicBaseUrl?: string
 }
 
 export async function requireAuthorizedSession(
@@ -30,14 +36,21 @@ export async function requireAuthorizedSession(
   return serverSession!
 }
 
+function buildService(deps?: ServerDeps) {
+  return createUserManagementService(deps?.db ?? db, {
+    auth: deps?.auth ?? auth,
+    deleteStorageObject: deps?.deleteStorageObject ?? deleteObject,
+    publicBaseUrl: deps?.publicBaseUrl ?? getStoragePublicUrl(),
+  })
+}
+
 export async function listUsersWithAuth(
   headers: Headers,
   query: ListUsersQuery = {},
   deps?: ServerDeps,
 ): Promise<ListUsersResult> {
   await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
-  const userService = createUserManagementService(deps?.db ?? db)
-  return userService.listUsers(query)
+  return buildService(deps).listUsers(query)
 }
 
 export async function listAvailableRolesWithAuth(
@@ -45,6 +58,23 @@ export async function listAvailableRolesWithAuth(
   deps?: ServerDeps,
 ): Promise<Array<AvailableRoleOption>> {
   await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
-  const userService = createUserManagementService(deps?.db ?? db)
-  return userService.listAvailableRoles()
+  return buildService(deps).listAvailableRoles()
+}
+
+export async function createUserWithAuth(
+  headers: Headers,
+  input: CreateUserInput,
+  deps?: ServerDeps,
+): Promise<UserListItem> {
+  await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
+  return buildService(deps).createUser(input)
+}
+
+export async function updateUserWithAuth(
+  headers: Headers,
+  input: UpdateUserInput,
+  deps?: ServerDeps,
+): Promise<UserListItem> {
+  await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
+  return buildService(deps).updateUser(input)
 }

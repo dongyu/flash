@@ -20,6 +20,7 @@ import {
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { authClient } from '#/lib/auth-client'
+import { usernameSchema } from '#/lib/user-validation'
 
 const CREDENTIAL_ERROR_CODES = new Set([
   'INVALID_USERNAME_OR_PASSWORD',
@@ -53,13 +54,7 @@ function resolveSignInErrorMessage(error: SignInErrorShape): string {
 }
 
 const loginSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(1, '请输入账号')
-    .min(3, '账号长度至少为 3 个字符')
-    .max(30, '账号长度不能超过 30 个字符')
-    .regex(/^[a-zA-Z0-9_.]+$/, '账号只能包含字母、数字、下划线和点号'),
+  username: usernameSchema,
   password: z.string().min(1, '请输入密码'),
 })
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { SearchIcon, UsersIcon } from 'lucide-react'
+import { PlusIcon, SearchIcon, UsersIcon } from 'lucide-react'
 
+import { CreateUserDialog, EditUserDialog } from '#/components/user-form-dialog'
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -44,8 +45,9 @@ import {
 import { PERMISSIONS, hasPermission } from '#/lib/permissions'
 import type { PermissionSubject } from '#/lib/permissions'
 import { listAvailableRolesFn, listUsersFn } from '#/lib/user-management'
-import type { ListUsersResult } from '#/lib/user-management'
+import type { ListUsersResult, UserListItem } from '#/lib/user-management'
 import { DEFAULT_USER_PAGE_SIZE } from '#/lib/user-management-service'
+import { getUserInitials } from '#/lib/user-validation'
 
 export function ensureUsersManageAccess(user: PermissionSubject) {
   if (!hasPermission(user, PERMISSIONS.USER_MANAGE)) {
@@ -89,11 +91,6 @@ function formatCreatedAt(value: string): string {
   return createdAtFormatter.format(date)
 }
 
-function getUserInitials(name: string, username: string | null): string {
-  const source = name.trim() || username?.trim() || 'U'
-  return source.charAt(0).toUpperCase()
-}
-
 function UsersManagementPage() {
   const { user } = Route.useRouteContext()
   const { initialUsers, roles } = Route.useLoaderData()
@@ -104,6 +101,8 @@ function UsersManagementPage() {
   const [selectedRoleId, setSelectedRoleId] = useState('all')
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [editingUser, setEditingUser] = useState<UserListItem | null>(null)
   const requestIdRef = useRef(0)
 
   useEffect(() => {
@@ -205,11 +204,17 @@ function UsersManagementPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
-        <p className="text-sm text-muted-foreground">
-          查看与管理系统账号、角色与启用状态
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
+          <p className="text-sm text-muted-foreground">
+            查看与管理系统账号、角色与启用状态
+          </p>
+        </div>
+        <Button type="button" onClick={() => setCreateDialogOpen(true)}>
+          <PlusIcon aria-hidden="true" />
+          新建用户
+        </Button>
       </div>
 
       <Card>
@@ -315,6 +320,7 @@ function UsersManagementPage() {
                     <TableHead>角色</TableHead>
                     <TableHead>状态</TableHead>
                     <TableHead>创建时间</TableHead>
+                    <TableHead className="text-right">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -361,6 +367,16 @@ function UsersManagementPage() {
                       <TableCell className="text-muted-foreground">
                         {formatCreatedAt(item.createdAt)}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditingUser(item)}
+                        >
+                          编辑
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -401,6 +417,37 @@ function UsersManagementPage() {
           )}
         </CardContent>
       </Card>
+
+      <CreateUserDialog
+        open={createDialogOpen}
+        onOpenChange={setCreateDialogOpen}
+        roles={roles}
+        onSuccess={() =>
+          fetchUsers({
+            search: appliedSearch,
+            roleId: selectedRoleId,
+            page: 1,
+          })
+        }
+      />
+
+      <EditUserDialog
+        user={editingUser}
+        open={editingUser !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingUser(null)
+          }
+        }}
+        roles={roles}
+        onSuccess={() =>
+          fetchUsers({
+            search: appliedSearch,
+            roleId: selectedRoleId,
+            page: usersResult.page,
+          })
+        }
+      />
     </div>
   )
 }

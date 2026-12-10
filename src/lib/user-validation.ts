@@ -1,0 +1,150 @@
+import { z } from 'zod'
+
+export const USERNAME_MIN_LENGTH = 3
+export const USERNAME_MAX_LENGTH = 30
+export const USERNAME_PATTERN = /^[a-zA-Z0-9_.]+$/
+
+export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_MAX_LENGTH = 128
+
+export const NAME_MAX_LENGTH = 100
+export const CHINA_PHONE_PATTERN = /^1[3-9]\d{9}$/
+
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024
+export const AVATAR_ACCEPTED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const
+
+const AVATAR_MIME_SET = new Set<string>(AVATAR_ACCEPTED_MIME_TYPES)
+const AVATAR_EXTENSION_PATTERN = /\.(jpe?g|png|webp)$/i
+
+export function normalizeOptionalString(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .min(1, '请输入账号')
+  .min(USERNAME_MIN_LENGTH, `账号长度至少为 ${USERNAME_MIN_LENGTH} 个字符`)
+  .max(USERNAME_MAX_LENGTH, `账号长度不能超过 ${USERNAME_MAX_LENGTH} 个字符`)
+  .regex(USERNAME_PATTERN, '账号只能包含字母、数字、下划线和点号')
+
+export const passwordSchema = z
+  .string()
+  .min(1, '请输入密码')
+  .min(PASSWORD_MIN_LENGTH, `密码长度至少为 ${PASSWORD_MIN_LENGTH} 个字符`)
+  .max(PASSWORD_MAX_LENGTH, `密码长度不能超过 ${PASSWORD_MAX_LENGTH} 个字符`)
+
+export const optionalNameSchema = z
+  .string()
+  .trim()
+  .max(NAME_MAX_LENGTH, `昵称长度不能超过 ${NAME_MAX_LENGTH} 个字符`)
+  .nullable()
+  .optional()
+
+export const requiredNameSchema = z
+  .string()
+  .trim()
+  .min(1, '请输入昵称')
+  .max(NAME_MAX_LENGTH, `昵称长度不能超过 ${NAME_MAX_LENGTH} 个字符`)
+
+export const optionalPhoneSchema = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .refine(
+    (value) => !value || CHINA_PHONE_PATTERN.test(value),
+    '请输入有效的中国大陆手机号',
+  )
+
+export const optionalImageSchema = z.string().trim().nullable().optional()
+
+export const roleIdSchema = z.string().trim().min(1, '请选择角色')
+
+export const createUserPayloadSchema = z.object({
+  username: usernameSchema,
+  password: passwordSchema,
+  name: optionalNameSchema,
+  phone: optionalPhoneSchema,
+  roleId: roleIdSchema,
+  image: optionalImageSchema,
+})
+
+export const createUserFormSchema = createUserPayloadSchema
+  .extend({
+    confirmPassword: z.string().min(1, '请再次输入密码'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: '两次输入的密码不一致',
+    path: ['confirmPassword'],
+  })
+
+export const editUserFormSchema = z.object({
+  name: requiredNameSchema,
+  phone: optionalPhoneSchema,
+  roleId: roleIdSchema,
+  image: optionalImageSchema,
+})
+
+export const updateUserPayloadSchema = z.object({
+  id: z.string().trim().min(1, '用户 ID 不能为空'),
+  name: requiredNameSchema.optional(),
+  phone: optionalPhoneSchema,
+  roleId: roleIdSchema.optional(),
+  image: optionalImageSchema,
+})
+
+export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
+export type EditUserFormValues = z.infer<typeof editUserFormSchema>
+
+export function getUserInitials(
+  name?: string | null,
+  username?: string | null,
+): string {
+  const source = name?.trim() || username?.trim() || 'U'
+  return source.charAt(0).toUpperCase()
+}
+
+export function validateAvatarFile(file: {
+  name: string
+  type: string
+  size: number
+}): { valid: true } | { valid: false; error: string } {
+  const normalizedType = file.type.trim().toLowerCase()
+  const isAllowedType = normalizedType
+    ? AVATAR_MIME_SET.has(normalizedType)
+    : AVATAR_EXTENSION_PATTERN.test(file.name)
+
+  if (!isAllowedType) {
+    return {
+      valid: false,
+      error: '仅支持 JPG、PNG 或 WebP 格式的图片',
+    }
+  }
+
+  if (file.size <= 0) {
+    return {
+      valid: false,
+      error: '头像文件不能为空',
+    }
+  }
+
+  if (file.size > AVATAR_MAX_BYTES) {
+    return {
+      valid: false,
+      error: '头像文件大小不能超过 2MB',
+    }
+  }
+
+  return { valid: true }
+}
