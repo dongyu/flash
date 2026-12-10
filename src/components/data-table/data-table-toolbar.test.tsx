@@ -85,6 +85,47 @@ describe('DataTableFilterForm and toolbar primitives', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('clears the search value with the clear button and submits immediately', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+
+    render(
+      <DataTableToolbar>
+        <DataTableFilterForm
+          schema={searchSchema}
+          defaultValues={{ search: '' }}
+          onSubmit={onSubmit}
+        >
+          <DataTableSearchField name="search" ariaLabel="搜索用户" />
+        </DataTableFilterForm>
+      </DataTableToolbar>,
+    )
+
+    const input = screen.getByRole('searchbox', { name: '搜索用户' })
+    expect(
+      screen.queryByRole('button', { name: '清空搜索' }),
+    ).not.toBeInTheDocument()
+
+    await user.type(input, 'alice')
+    await user.click(screen.getByRole('button', { name: '搜索' }))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith({ search: 'alice' })
+    })
+
+    const clearButton = screen.getByRole('button', { name: '清空搜索' })
+    await user.click(clearButton)
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith({ search: '' })
+    })
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
+    expect(
+      screen.queryByRole('button', { name: '清空搜索' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('supports debounce mode with configurable debounceMs and validates before submitting', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()

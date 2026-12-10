@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { Controller, useFormContext } from 'react-hook-form'
 import type { FieldValues, Path } from 'react-hook-form'
-import { SearchIcon } from 'lucide-react'
+import { SearchIcon, XIcon } from 'lucide-react'
 import { cn } from 'cn'
 
 import { Button } from '#/components/ui/button'
 import {
   InputGroup,
   InputGroupAddon,
+  InputGroupButton,
   InputGroupInput,
 } from '#/components/ui/input-group'
 import { useDataTableFilterFormContext } from './data-table-filter-form'
@@ -48,6 +49,7 @@ export function DataTableSearchField<
     submitForm,
   } = useDataTableFilterFormContext()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const isDisabled = disabledProp || formDisabled
   const shouldShowSubmitButton = showSubmitButton ?? trigger === 'submit'
@@ -84,9 +86,15 @@ export function DataTableSearchField<
               aria-invalid={!!fieldState.error}
               aria-describedby={fieldState.error ? errorId : undefined}
               disabled={isDisabled}
-              className={inputClassName}
+              className={cn(
+                '[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
+                inputClassName,
+              )}
               name={field.name}
-              ref={field.ref}
+              ref={(element: HTMLInputElement | null) => {
+                field.ref(element)
+                inputRef.current = element
+              }}
               value={field.value ?? ''}
               onBlur={field.onBlur}
               onChange={(event) => {
@@ -105,6 +113,24 @@ export function DataTableSearchField<
                 }
               }}
             />
+            {field.value ? (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  type="button"
+                  size="icon-xs"
+                  aria-label="清空搜索"
+                  disabled={isDisabled}
+                  onClick={() => {
+                    clearPendingDebounce()
+                    field.onChange('')
+                    inputRef.current?.focus()
+                    submitForm()
+                  }}
+                >
+                  <XIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+            ) : null}
           </InputGroup>
         )}
       />
