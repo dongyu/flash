@@ -7,6 +7,12 @@ import type { DataTableContextValue, DataTableInstance } from './types'
 
 const DataTableContext = createContext<DataTableContextValue<any> | null>(null)
 
+export function useOptionalDataTableContext<
+  TData extends RowData = RowData,
+>(): DataTableContextValue<TData> | null {
+  return useContext(DataTableContext) as DataTableContextValue<TData> | null
+}
+
 export function useDataTableContext<
   TData extends RowData = RowData,
 >(): DataTableContextValue<TData> {
