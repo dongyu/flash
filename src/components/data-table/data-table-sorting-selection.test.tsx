@@ -67,11 +67,18 @@ describe('DataTableColumnHeader', () => {
     render(<Harness />)
 
     expect(
-      screen.queryByRole('button', { name: '名称' }),
+      screen.queryByRole('button', { name: /名称/ }),
     ).not.toBeInTheDocument()
     expect(screen.getByText('名称')).toBeInTheDocument()
+    expect(
+      screen.getByRole('columnheader', { name: '名称' }),
+    ).not.toHaveAttribute('aria-sort')
 
-    const scoreButton = screen.getByRole('button', { name: '分数' })
+    const scoreHeader = screen.getByRole('columnheader', { name: /分数/ })
+    const scoreButton = screen.getByRole('button', {
+      name: '按分数排序（当前：未排序）',
+    })
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'none')
     expect(scoreButton).toHaveAttribute('data-sort', 'none')
 
     const getRowNames = () =>
@@ -83,14 +90,29 @@ describe('DataTableColumnHeader', () => {
     expect(getRowNames()).toEqual(['Charlie', 'Alice', 'Bob'])
 
     await user.click(scoreButton)
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'descending')
+    expect(scoreButton).toHaveAttribute(
+      'aria-label',
+      '按分数排序（当前：降序）',
+    )
     expect(scoreButton).toHaveAttribute('data-sort', 'desc')
     expect(getRowNames()).toEqual(['Charlie', 'Bob', 'Alice'])
 
     await user.click(scoreButton)
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'ascending')
+    expect(scoreButton).toHaveAttribute(
+      'aria-label',
+      '按分数排序（当前：升序）',
+    )
     expect(scoreButton).toHaveAttribute('data-sort', 'asc')
     expect(getRowNames()).toEqual(['Alice', 'Bob', 'Charlie'])
 
     await user.click(scoreButton)
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'none')
+    expect(scoreButton).toHaveAttribute(
+      'aria-label',
+      '按分数排序（当前：未排序）',
+    )
     expect(scoreButton).toHaveAttribute('data-sort', 'none')
     expect(getRowNames()).toEqual(['Charlie', 'Alice', 'Bob'])
   })
@@ -136,12 +158,21 @@ describe('DataTableColumnHeader', () => {
 
     render(<ManualSortingHarness />)
 
-    const scoreButton = screen.getByRole('button', { name: '分数' })
+    const scoreHeader = screen.getByRole('columnheader', { name: /分数/ })
+    const scoreButton = screen.getByRole('button', {
+      name: '按分数排序（当前：未排序）',
+    })
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'none')
     await user.click(scoreButton)
 
     expect(onSortingChange).toHaveBeenLastCalledWith([
       { id: 'score', desc: true },
     ])
+    expect(scoreHeader).toHaveAttribute('aria-sort', 'descending')
+    expect(scoreButton).toHaveAttribute(
+      'aria-label',
+      '按分数排序（当前：降序）',
+    )
     expect(scoreButton).toHaveAttribute('data-sort', 'desc')
 
     const rowNames = screen
@@ -384,7 +415,7 @@ describe('DataTableBatchActions and cross-page row selection', () => {
       screen.getByRole('checkbox', { name: '选择第 1 行' }),
     ).toHaveAttribute('aria-checked', 'true')
 
-    await user.click(screen.getByRole('button', { name: '分数' }))
+    await user.click(screen.getByRole('button', { name: /分数/ }))
     expect(screen.getByText('David')).toBeInTheDocument()
     expect(
       screen.getByRole('checkbox', { name: '选择第 4 行' }),

@@ -16,12 +16,35 @@ import {
 } from '#/components/ui/table'
 import { DataTableEmpty } from './data-table-empty'
 import { useDataTableContext } from './data-table'
-import type { DataTableColumnAlign, DataTableFeatures } from './types'
+import type {
+  DataTableColumnAlign,
+  DataTableColumnMeta,
+  DataTableFeatures,
+} from './types'
 
 const ALIGN_CLASS_MAP: Record<DataTableColumnAlign, string> = {
   left: 'text-left',
   center: 'text-center',
   right: 'text-right',
+}
+
+function getColumnAlignClass(column: {
+  columnDef: { meta?: DataTableColumnMeta }
+}): string | undefined {
+  const align = column.columnDef.meta?.align
+  return align ? ALIGN_CLASS_MAP[align] : undefined
+}
+
+function getAriaSort(
+  sorted: false | 'asc' | 'desc',
+): 'ascending' | 'descending' | 'none' {
+  if (sorted === 'asc') {
+    return 'ascending'
+  }
+  if (sorted === 'desc') {
+    return 'descending'
+  }
+  return 'none'
 }
 
 const INTERACTIVE_ELEMENT_SELECTOR =
@@ -119,12 +142,15 @@ export function DataTableContent<TData extends RowData = RowData>({
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
                   const meta = header.column.columnDef.meta
-                  const alignClass = meta?.align
-                    ? ALIGN_CLASS_MAP[meta.align]
-                    : undefined
+                  const alignClass = getColumnAlignClass(header.column)
+                  const ariaSort =
+                    !header.isPlaceholder && header.column.getCanSort()
+                      ? getAriaSort(header.column.getIsSorted())
+                      : undefined
                   return (
                     <TableHead
                       key={header.id}
+                      aria-sort={ariaSort}
                       className={cn(alignClass, meta?.headerClassName)}
                     >
                       {header.isPlaceholder ? null : (
@@ -145,9 +171,7 @@ export function DataTableContent<TData extends RowData = RowData>({
                   >
                     {visibleColumns.map((column) => {
                       const meta = column.columnDef.meta
-                      const alignClass = meta?.align
-                        ? ALIGN_CLASS_MAP[meta.align]
-                        : undefined
+                      const alignClass = getColumnAlignClass(column)
                       return (
                         <TableCell
                           key={column.id}
@@ -172,9 +196,7 @@ export function DataTableContent<TData extends RowData = RowData>({
                   >
                     {row.getVisibleCells().map((cell) => {
                       const meta = cell.column.columnDef.meta
-                      const alignClass = meta?.align
-                        ? ALIGN_CLASS_MAP[meta.align]
-                        : undefined
+                      const alignClass = getColumnAlignClass(cell.column)
                       return (
                         <TableCell
                           key={cell.id}

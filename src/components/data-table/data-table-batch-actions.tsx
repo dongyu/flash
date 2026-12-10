@@ -4,6 +4,7 @@ import { cn } from 'cn'
 
 import { Button } from '#/components/ui/button'
 import { useDataTableContext } from './data-table'
+import { getSelectedRowIds } from './types'
 
 export interface DataTableBatchActionsContext<TData extends RowData = RowData> {
   selectedCount: number
@@ -28,11 +29,7 @@ export function DataTableBatchActions<TData extends RowData = RowData>({
 }: DataTableBatchActionsProps<TData>) {
   const { instance } = useDataTableContext<TData>()
   const { table } = instance
-  const rowSelection = table.state.rowSelection
-
-  const selectedRowIds = Object.keys(rowSelection).filter((id) =>
-    Boolean(rowSelection[id]),
-  )
+  const selectedRowIds = getSelectedRowIds(table.state.rowSelection)
   const selectedCount = selectedRowIds.length
 
   if (selectedCount === 0) {
