@@ -165,110 +165,117 @@ function isUniqueConstraintError(error: unknown): boolean {
   )
 }
 
+export async function hydrateCmsEntryRows(
+  db: QueryableDb,
+  rows: Array<typeof schema.cmsEntry.$inferSelect>,
+): Promise<Array<CmsEntryRecord>> {
+  if (rows.length === 0) {
+    return []
+  }
+
+  const entryIds = rows.map((row) => row.id)
+  const categoryIds = Array.from(
+    new Set(rows.map((row) => row.categoryId).filter((id): id is string => Boolean(id))),
+  )
+  const coverAssetIds = Array.from(
+    new Set(
+      rows.map((row) => row.coverAssetId).filter((id): id is string => Boolean(id)),
+    ),
+  )
+  const authorIds = Array.from(
+    new Set(rows.map((row) => row.authorId).filter((id): id is string => Boolean(id))),
+  )
+
+  const [categories, coverAssets, authors, entryTagRows] = await Promise.all([
+    categoryIds.length > 0
+      ? db
+          .select({
+            id: schema.cmsCategory.id,
+            name: schema.cmsCategory.name,
+            slug: schema.cmsCategory.slug,
+          })
+          .from(schema.cmsCategory)
+          .where(inArray(schema.cmsCategory.id, categoryIds))
+      : Promise.resolve([]),
+    coverAssetIds.length > 0
+      ? db
+          .select({
+            id: schema.mediaAsset.id,
+            url: schema.mediaAsset.url,
+            filename: schema.mediaAsset.filename,
+            alt: schema.mediaAsset.alt,
+          })
+          .from(schema.mediaAsset)
+          .where(inArray(schema.mediaAsset.id, coverAssetIds))
+      : Promise.resolve([]),
+    authorIds.length > 0
+      ? db
+          .select({
+            id: schema.user.id,
+            name: schema.user.name,
+          })
+          .from(schema.user)
+          .where(inArray(schema.user.id, authorIds))
+      : Promise.resolve([]),
+    db
+      .select({
+        entryId: schema.cmsEntryTag.entryId,
+        tagId: schema.cmsTag.id,
+        tagName: schema.cmsTag.name,
+        tagSlug: schema.cmsTag.slug,
+      })
+      .from(schema.cmsEntryTag)
+      .innerJoin(schema.cmsTag, eq(schema.cmsEntryTag.tagId, schema.cmsTag.id))
+      .where(inArray(schema.cmsEntryTag.entryId, entryIds)),
+  ])
+
+  const categoryMap = new Map(categories.map((cat) => [cat.id, cat]))
+  const coverAssetMap = new Map(coverAssets.map((asset) => [asset.id, asset]))
+  const authorMap = new Map(authors.map((author) => [author.id, author]))
+  const tagsByEntryId = new Map<string, Array<CmsEntryTagSummary>>()
+
+  for (const row of entryTagRows) {
+    const existing = tagsByEntryId.get(row.entryId) ?? []
+    existing.push({
+      id: row.tagId,
+      name: row.tagName,
+      slug: row.tagSlug,
+    })
+    tagsByEntryId.set(row.entryId, existing)
+  }
+
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    slug: row.slug,
+    excerpt: row.excerpt,
+    content: row.content,
+    status: row.status,
+    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    categoryId: row.categoryId,
+    category: row.categoryId ? (categoryMap.get(row.categoryId) ?? null) : null,
+    tags: tagsByEntryId.get(row.id) ?? [],
+    coverAssetId: row.coverAssetId,
+    coverAsset: row.coverAssetId
+      ? (coverAssetMap.get(row.coverAssetId) ?? null)
+      : null,
+    authorId: row.authorId,
+    author: row.authorId ? (authorMap.get(row.authorId) ?? null) : null,
+    metaTitle: row.metaTitle,
+    metaDescription: row.metaDescription,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }))
+}
+
 export function createCmsEntryService(database: AppDatabase) {
   const db = database as QueryableDb
 
-  async function hydrateEntries(
+  function hydrateEntries(
     rows: Array<typeof schema.cmsEntry.$inferSelect>,
   ): Promise<Array<CmsEntryRecord>> {
-    if (rows.length === 0) {
-      return []
-    }
-
-    const entryIds = rows.map((row) => row.id)
-    const categoryIds = Array.from(
-      new Set(rows.map((row) => row.categoryId).filter((id): id is string => Boolean(id))),
-    )
-    const coverAssetIds = Array.from(
-      new Set(
-        rows.map((row) => row.coverAssetId).filter((id): id is string => Boolean(id)),
-      ),
-    )
-    const authorIds = Array.from(
-      new Set(rows.map((row) => row.authorId).filter((id): id is string => Boolean(id))),
-    )
-
-    const [categories, coverAssets, authors, entryTagRows] = await Promise.all([
-      categoryIds.length > 0
-        ? db
-            .select({
-              id: schema.cmsCategory.id,
-              name: schema.cmsCategory.name,
-              slug: schema.cmsCategory.slug,
-            })
-            .from(schema.cmsCategory)
-            .where(inArray(schema.cmsCategory.id, categoryIds))
-        : Promise.resolve([]),
-      coverAssetIds.length > 0
-        ? db
-            .select({
-              id: schema.mediaAsset.id,
-              url: schema.mediaAsset.url,
-              filename: schema.mediaAsset.filename,
-              alt: schema.mediaAsset.alt,
-            })
-            .from(schema.mediaAsset)
-            .where(inArray(schema.mediaAsset.id, coverAssetIds))
-        : Promise.resolve([]),
-      authorIds.length > 0
-        ? db
-            .select({
-              id: schema.user.id,
-              name: schema.user.name,
-            })
-            .from(schema.user)
-            .where(inArray(schema.user.id, authorIds))
-        : Promise.resolve([]),
-      db
-        .select({
-          entryId: schema.cmsEntryTag.entryId,
-          tagId: schema.cmsTag.id,
-          tagName: schema.cmsTag.name,
-          tagSlug: schema.cmsTag.slug,
-        })
-        .from(schema.cmsEntryTag)
-        .innerJoin(schema.cmsTag, eq(schema.cmsEntryTag.tagId, schema.cmsTag.id))
-        .where(inArray(schema.cmsEntryTag.entryId, entryIds)),
-    ])
-
-    const categoryMap = new Map(categories.map((cat) => [cat.id, cat]))
-    const coverAssetMap = new Map(coverAssets.map((asset) => [asset.id, asset]))
-    const authorMap = new Map(authors.map((author) => [author.id, author]))
-    const tagsByEntryId = new Map<string, Array<CmsEntryTagSummary>>()
-
-    for (const row of entryTagRows) {
-      const existing = tagsByEntryId.get(row.entryId) ?? []
-      existing.push({
-        id: row.tagId,
-        name: row.tagName,
-        slug: row.tagSlug,
-      })
-      tagsByEntryId.set(row.entryId, existing)
-    }
-
-    return rows.map((row) => ({
-      id: row.id,
-      type: row.type,
-      title: row.title,
-      slug: row.slug,
-      excerpt: row.excerpt,
-      content: row.content,
-      status: row.status,
-      publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
-      categoryId: row.categoryId,
-      category: row.categoryId ? (categoryMap.get(row.categoryId) ?? null) : null,
-      tags: tagsByEntryId.get(row.id) ?? [],
-      coverAssetId: row.coverAssetId,
-      coverAsset: row.coverAssetId
-        ? (coverAssetMap.get(row.coverAssetId) ?? null)
-        : null,
-      authorId: row.authorId,
-      author: row.authorId ? (authorMap.get(row.authorId) ?? null) : null,
-      metaTitle: row.metaTitle,
-      metaDescription: row.metaDescription,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }))
+    return hydrateCmsEntryRows(db, rows)
   }
 
   async function validateReferences(input: {

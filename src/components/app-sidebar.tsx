@@ -1,6 +1,14 @@
 import type { ComponentProps } from 'react'
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { FileText, ImageIcon, LayoutDashboard, Tags, Users, Zap } from 'lucide-react'
+import {
+  BookOpen,
+  FileText,
+  ImageIcon,
+  LayoutDashboard,
+  Tags,
+  Users,
+  Zap,
+} from 'lucide-react'
 
 import { NavMain } from '#/components/nav-main'
 import type { NavMainItem } from '#/components/nav-main'
@@ -63,6 +71,15 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
             title: '媒体库',
             url: '/cms/media' as const,
             icon: <ImageIcon />,
+          },
+        ]
+      : []),
+    ...(canReadCms
+      ? [
+          {
+            title: '查看博客',
+            url: '/posts' as const,
+            icon: <BookOpen />,
           },
         ]
       : []),
