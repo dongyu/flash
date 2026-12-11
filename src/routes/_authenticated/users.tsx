@@ -11,6 +11,7 @@ import {
   DataTable,
   DataTableContent,
   DataTableEmpty,
+  DataTableExport,
   DataTableFilterForm,
   DataTablePagination,
   DataTableSearchField,
@@ -18,6 +19,7 @@ import {
   DataTableToolbar,
   DataTableViewOptions,
   createDataTableColumnHelper,
+  createSelectionColumn,
   useDataTable,
   useDataTableRouterSearch,
 } from '#/components/data-table'
@@ -181,6 +183,7 @@ function UsersManagementPage() {
 
   const columns = useMemo(
     () => [
+      createSelectionColumn<UserListItem>(),
       columnHelper.display({
         id: 'avatar',
         header: '头像',
@@ -349,7 +352,27 @@ function UsersManagementPage() {
                 roleId: values.roleId,
               })
             }
-            actions={<DataTableViewOptions />}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <DataTableExport
+                  defaultFilename="users.csv"
+                  onExport={({ scope, selectedRowIds }) =>
+                    fetch('/api/users/export', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        search: activeSearch || undefined,
+                        roleId:
+                          activeRoleId !== 'all' ? activeRoleId : undefined,
+                        selectedIds:
+                          scope === 'selected' ? selectedRowIds : undefined,
+                      }),
+                    })
+                  }
+                />
+                <DataTableViewOptions />
+              </div>
+            }
           >
             <DataTableSearchField<UsersFilterFormValues>
               name="search"

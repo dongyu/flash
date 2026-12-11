@@ -14,6 +14,7 @@ import {
 import {
   createUserWithAuth,
   deleteUserWithAuth,
+  exportUsersWithAuth,
   listAvailableRolesWithAuth,
   listUsersWithAuth,
   resetUserPasswordWithAuth,
@@ -1134,6 +1135,131 @@ describe('userManagementService', () => {
         { db, auth },
       )
       expect(deleted).toEqual({ id: targetUser.id, deleted: true })
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('exports matching users with search, roleId, selectedIds, maxRows limit, and auth checks', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
+    try {
+      const roleService = createRoleService(db)
+      const { admin, user } = await roleService.ensureSystemRoles()
+      const userService = createUserManagementService(db)
+
+      const alice = await createAuthUser({
+        auth,
+        db,
+        username: 'export_alice',
+        password: 'Password123!',
+        name: 'Export Alice',
+        phone: '13800138011',
+        roleId: admin.id,
+      })
+      const bob = await createAuthUser({
+        auth,
+        db,
+        username: 'export_bob',
+        password: 'Password123!',
+        name: 'Export Bob',
+        phone: '13800138012',
+        roleId: user.id,
+      })
+      const charlie = await createAuthUser({
+        auth,
+        db,
+        username: 'export_charlie',
+        password: 'Password123!',
+        name: 'Export Charlie',
+        phone: null,
+        roleId: user.id,
+        status: 'disabled',
+      })
+
+      await db
+        .update(schema.user)
+        .set({ createdAt: new Date('2026-01-01T00:00:00.000Z') })
+        .where(eq(schema.user.id, alice.id))
+      await db
+        .update(schema.user)
+        .set({ createdAt: new Date('2026-01-02T00:00:00.000Z') })
+        .where(eq(schema.user.id, bob.id))
+      await db
+        .update(schema.user)
+        .set({ createdAt: new Date('2026-01-03T00:00:00.000Z') })
+        .where(eq(schema.user.id, charlie.id))
+
+      const allExported = await userService.exportUsers()
+      expect(allExported.map((item) => item.username)).toEqual([
+        'export_charlie',
+        'export_bob',
+        'export_alice',
+      ])
+
+      const roleFiltered = await userService.exportUsers({ roleId: user.id })
+      expect(roleFiltered.map((item) => item.username)).toEqual([
+        'export_charlie',
+        'export_bob',
+      ])
+
+      const selectedExported = await userService.exportUsers({
+        selectedIds: [alice.id, charlie.id],
+      })
+      expect(selectedExported.map((item) => item.username)).toEqual([
+        'export_charlie',
+        'export_alice',
+      ])
+
+      await expect(
+        userService.exportUsers({ maxRows: 2 }),
+      ).rejects.toMatchObject({
+        name: UserManagementError.name,
+        code: 'VALIDATION_ERROR',
+        status: 400,
+      })
+
+      const withinLimit = await userService.exportUsers({
+        roleId: user.id,
+        maxRows: 2,
+      })
+      expect(withinLimit).toHaveLength(2)
+
+      await expect(
+        exportUsersWithAuth(new Headers(), {}, { db, auth }),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'UNAUTHORIZED',
+        status: 401,
+      })
+
+      const signInResponse = await auth.api.signInUsername({
+        body: { username: 'export_bob', password: 'Password123!' },
+        asResponse: true,
+      })
+      const memberHeaders = new Headers({
+        cookie: extractCookieHeader(signInResponse.headers.get('set-cookie')),
+      })
+      await expect(
+        exportUsersWithAuth(memberHeaders, {}, { db, auth }),
+      ).rejects.toMatchObject({
+        name: AuthorizationError.name,
+        code: 'FORBIDDEN',
+        status: 403,
+      })
+
+      const adminSignIn = await auth.api.signInUsername({
+        body: { username: 'export_alice', password: 'Password123!' },
+        asResponse: true,
+      })
+      const adminHeaders = new Headers({
+        cookie: extractCookieHeader(adminSignIn.headers.get('set-cookie')),
+      })
+      const authedExport = await exportUsersWithAuth(
+        adminHeaders,
+        { search: 'export_bob' },
+        { db, auth },
+      )
+      expect(authedExport.map((item) => item.username)).toEqual(['export_bob'])
     } finally {
       sqlite.close()
     }

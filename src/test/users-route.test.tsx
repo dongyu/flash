@@ -1061,4 +1061,74 @@ describe('/settings/users route and user table', () => {
     })
     expect(screen.getByText('13800138000')).toBeInTheDocument()
   })
+
+  it('exports all matching users with active filters and exports selected user IDs via /api/users/export', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn(
+      async () =>
+        new Response('\uFEFF账号,姓名\r\nalice,Alice Admin\r\n', {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition':
+              'attachment; filename="users-20260304-050607.csv"',
+          },
+        }),
+    )
+    globalThis.fetch = fetchMock
+
+    const createObjectURLSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:http://localhost/users-export')
+    const revokeObjectURLSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {})
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    try {
+      const router = createUsersTestRouter(
+        '/users?search=alice&roleId=role_admin',
+      )
+      render(<RouterProvider router={router} />)
+
+      await screen.findByRole('table')
+
+      await user.click(screen.getByRole('button', { name: '导出' }))
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith('/api/users/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            search: 'alice',
+            roleId: 'role_admin',
+          }),
+        })
+      })
+
+      await user.click(screen.getByRole('checkbox', { name: '选择第 1 行' }))
+      await user.click(screen.getByRole('button', { name: '导出' }))
+      await user.click(
+        await screen.findByRole('menuitem', { name: '导出已选 1 项' }),
+      )
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenLastCalledWith('/api/users/export', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            search: 'alice',
+            roleId: 'role_admin',
+            selectedIds: ['u-1'],
+          }),
+        })
+      })
+    } finally {
+      createObjectURLSpy.mockRestore()
+      revokeObjectURLSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    }
+  })
 })

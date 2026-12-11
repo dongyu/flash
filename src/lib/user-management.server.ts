@@ -5,6 +5,7 @@ import type {
   CreateUserInput,
   DeleteUserInput,
   DeleteUserResult,
+  ExportUsersQuery,
   ListUsersQuery,
   ListUsersResult,
   ResetUserPasswordInput,
@@ -32,6 +33,15 @@ export async function listUsersWithAuth(
 ): Promise<ListUsersResult> {
   await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
   return buildService(deps).listUsers(query)
+}
+
+export async function exportUsersWithAuth(
+  headers: Headers,
+  query: ExportUsersQuery = {},
+  deps?: UserManagementServerDeps,
+): Promise<Array<UserListItem>> {
+  await requireAuthorizedSession(headers, PERMISSIONS.USER_MANAGE, deps?.auth)
+  return buildService(deps).exportUsers(query)
 }
 
 export async function listAvailableRolesWithAuth(
