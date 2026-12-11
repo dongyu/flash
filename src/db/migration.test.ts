@@ -139,4 +139,164 @@ describe('RBAC Drizzle migration', () => {
       sqlite.close()
     }
   })
+
+  it('creates CMS tables with (type, slug) uniqueness, taxonomy unique constraints, and authorId set-null on user delete', () => {
+    const sqlite = new Database(':memory:')
+    sqlite.pragma('foreign_keys = ON')
+
+    try {
+      const db = drizzle(sqlite, { schema })
+      migrate(db, { migrationsFolder: resolve(process.cwd(), 'drizzle') })
+
+      db.insert(schema.user)
+        .values({
+          id: 'author-1',
+          name: 'Author One',
+          email: 'author1@flash.local',
+          username: 'author1',
+        })
+        .run()
+
+      db.insert(schema.cmsCategory)
+        .values({
+          id: 'cat-1',
+          name: 'Engineering',
+          slug: 'engineering',
+        })
+        .run()
+
+      expect(() =>
+        db
+          .insert(schema.cmsCategory)
+          .values({
+            id: 'cat-2',
+            name: 'Engineering',
+            slug: 'engineering-2',
+          })
+          .run(),
+      ).toThrow()
+
+      expect(() =>
+        db
+          .insert(schema.cmsCategory)
+          .values({
+            id: 'cat-3',
+            name: 'Engineering 3',
+            slug: 'engineering',
+          })
+          .run(),
+      ).toThrow()
+
+      db.insert(schema.cmsTag)
+        .values({
+          id: 'tag-1',
+          name: 'TypeScript',
+          slug: 'typescript',
+        })
+        .run()
+
+      expect(() =>
+        db
+          .insert(schema.cmsTag)
+          .values({
+            id: 'tag-2',
+            name: 'TypeScript',
+            slug: 'ts',
+          })
+          .run(),
+      ).toThrow()
+
+      expect(() =>
+        db
+          .insert(schema.cmsTag)
+          .values({
+            id: 'tag-3',
+            name: 'TS',
+            slug: 'typescript',
+          })
+          .run(),
+      ).toThrow()
+
+      db.insert(schema.mediaAsset)
+        .values({
+          id: 'asset-1',
+          storageKey: 'cms/hero.png',
+          url: '/api/files/cms/hero.png',
+          filename: 'hero.png',
+          mimeType: 'image/png',
+          size: 1024,
+          uploadedById: 'author-1',
+        })
+        .run()
+
+      db.insert(schema.cmsEntry)
+        .values([
+          {
+            id: 'entry-post',
+            type: 'post',
+            title: 'About Post',
+            slug: 'about',
+            content: '# Post',
+            status: 'draft',
+            categoryId: 'cat-1',
+            coverAssetId: 'asset-1',
+            authorId: 'author-1',
+          },
+          {
+            id: 'entry-page',
+            type: 'page',
+            title: 'About Page',
+            slug: 'about',
+            content: '# Page',
+            status: 'published',
+            authorId: 'author-1',
+          },
+        ])
+        .run()
+
+      expect(() =>
+        db
+          .insert(schema.cmsEntry)
+          .values({
+            id: 'entry-post-dup',
+            type: 'post',
+            title: 'Duplicate Post Slug',
+            slug: 'about',
+            content: '',
+          })
+          .run(),
+      ).toThrow()
+
+      db.insert(schema.cmsEntryTag)
+        .values({
+          entryId: 'entry-post',
+          tagId: 'tag-1',
+        })
+        .run()
+
+      db.delete(schema.user).where(eq(schema.user.id, 'author-1')).run()
+
+      const [preservedEntry] = db
+        .select()
+        .from(schema.cmsEntry)
+        .where(eq(schema.cmsEntry.id, 'entry-post'))
+        .all()
+      expect(preservedEntry).toBeDefined()
+      expect(preservedEntry.authorId).toBeNull()
+
+      const [preservedAsset] = db
+        .select()
+        .from(schema.mediaAsset)
+        .where(eq(schema.mediaAsset.id, 'asset-1'))
+        .all()
+      expect(preservedAsset).toBeDefined()
+      expect(preservedAsset.uploadedById).toBeNull()
+
+      db.delete(schema.cmsEntry).where(eq(schema.cmsEntry.id, 'entry-post')).run()
+      const remainingEntryTags = db.select().from(schema.cmsEntryTag).all()
+      expect(remainingEntryTags).toHaveLength(0)
+    } finally {
+      sqlite.close()
+    }
+  })
 })

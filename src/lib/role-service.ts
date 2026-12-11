@@ -403,11 +403,13 @@ export function createRoleService(database: AppDatabase) {
 
   async function ensureSystemRoles(): Promise<{
     admin: RoleRecord
+    editor: RoleRecord
     user: RoleRecord
   }> {
     const admin = await ensureSystemRole(SYSTEM_ROLE_DEFINITIONS.admin)
+    const editor = await ensureSystemRole(SYSTEM_ROLE_DEFINITIONS.editor)
     const user = await ensureSystemRole(SYSTEM_ROLE_DEFINITIONS.user)
-    return { admin, user }
+    return { admin, editor, user }
   }
 
   return {

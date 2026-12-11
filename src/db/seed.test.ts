@@ -141,11 +141,19 @@ describe('seedDevUser', () => {
 
       const roleService = createRoleService(db)
       const roles = await roleService.listRoles()
-      expect(roles).toHaveLength(2)
+      expect(roles).toHaveLength(3)
       const adminRole = roles.find((r) => r.code === 'admin')
+      const editorRole = roles.find((r) => r.code === 'editor')
       const userRole = roles.find((r) => r.code === 'user')
       expect(adminRole?.isSystem).toBe(true)
       expect(adminRole?.permissions).toEqual(ALL_PERMISSIONS)
+      expect(editorRole?.isSystem).toBe(true)
+      expect(editorRole?.permissions).toEqual([
+        PERMISSIONS.CMS_READ,
+        PERMISSIONS.CMS_WRITE,
+        PERMISSIONS.CMS_MEDIA,
+      ])
+      expect(editorRole?.permissions).not.toContain(PERMISSIONS.CMS_PUBLISH)
       expect(userRole?.isSystem).toBe(true)
       expect(userRole?.permissions).toEqual([PERMISSIONS.ACCOUNT_MANAGE])
 

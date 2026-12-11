@@ -28,17 +28,26 @@ describe('roleService', () => {
       expect(first.admin.code).toBe('admin')
       expect(first.admin.isSystem).toBe(true)
       expect(first.admin.permissions).toEqual(ALL_PERMISSIONS)
+      expect(first.editor.code).toBe('editor')
+      expect(first.editor.isSystem).toBe(true)
+      expect(first.editor.permissions).toEqual([
+        PERMISSIONS.CMS_READ,
+        PERMISSIONS.CMS_WRITE,
+        PERMISSIONS.CMS_MEDIA,
+      ])
+      expect(first.editor.permissions).not.toContain(PERMISSIONS.CMS_PUBLISH)
       expect(first.user.code).toBe('user')
       expect(first.user.isSystem).toBe(true)
       expect(first.user.permissions).toEqual([PERMISSIONS.ACCOUNT_MANAGE])
 
       const second = await roleService.ensureSystemRoles()
       expect(second.admin.id).toBe(first.admin.id)
+      expect(second.editor.id).toBe(first.editor.id)
       expect(second.user.id).toBe(first.user.id)
 
       const roles = await roleService.listRoles()
-      expect(roles).toHaveLength(2)
-      expect(roles.map((r) => r.code)).toEqual(['admin', 'user'])
+      expect(roles).toHaveLength(3)
+      expect(roles.map((r) => r.code)).toEqual(['admin', 'editor', 'user'])
 
       const fetchedAdmin = await roleService.getRoleByCode('admin')
       expect(fetchedAdmin?.permissions).toEqual(ALL_PERMISSIONS)

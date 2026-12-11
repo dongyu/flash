@@ -24,6 +24,26 @@ export const PERMISSION_DEFINITIONS = {
     label: '管理角色',
     description: '创建、编辑、删除自定义角色及分配权限',
   },
+  'cms:read': {
+    key: 'cms:read',
+    label: '查看内容',
+    description: '查看文章、页面、分类标签与草稿预览',
+  },
+  'cms:write': {
+    key: 'cms:write',
+    label: '编辑内容',
+    description: '创建、编辑文章、页面、分类与标签',
+  },
+  'cms:publish': {
+    key: 'cms:publish',
+    label: '发布内容',
+    description: '发布、定时发布、归档及删除 CMS 内容',
+  },
+  'cms:media': {
+    key: 'cms:media',
+    label: '管理媒体库',
+    description: '上传、查看与删除媒体资源',
+  },
 } as const
 
 export type Permission = keyof typeof PERMISSION_DEFINITIONS
@@ -34,6 +54,10 @@ export const PERMISSIONS = {
   USER_MANAGE: 'user:manage',
   ROLE_READ: 'role:read',
   ROLE_MANAGE: 'role:manage',
+  CMS_READ: 'cms:read',
+  CMS_WRITE: 'cms:write',
+  CMS_PUBLISH: 'cms:publish',
+  CMS_MEDIA: 'cms:media',
 } as const satisfies Record<string, Permission>
 
 export const ALL_PERMISSIONS = Object.keys(
@@ -42,6 +66,7 @@ export const ALL_PERMISSIONS = Object.keys(
 
 export const SYSTEM_ROLE_CODES = {
   ADMIN: 'admin',
+  EDITOR: 'editor',
   USER: 'user',
 } as const
 
@@ -55,6 +80,17 @@ export const SYSTEM_ROLE_DEFINITIONS = {
     description: '系统管理员，拥有全部权限',
     isSystem: true,
     permissions: ALL_PERMISSIONS,
+  },
+  editor: {
+    code: SYSTEM_ROLE_CODES.EDITOR,
+    name: '内容编辑',
+    description: '内容编辑，可管理文章、页面与媒体库，不可发布或归档内容',
+    isSystem: true,
+    permissions: [
+      PERMISSIONS.CMS_READ,
+      PERMISSIONS.CMS_WRITE,
+      PERMISSIONS.CMS_MEDIA,
+    ] as ReadonlyArray<Permission>,
   },
   user: {
     code: SYSTEM_ROLE_CODES.USER,
