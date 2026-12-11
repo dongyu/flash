@@ -17,6 +17,12 @@ export { DataTableContent } from './data-table-content'
 export type { DataTableContentProps } from './data-table-content'
 export { DataTableEmpty } from './data-table-empty'
 export type { DataTableEmptyProps } from './data-table-empty'
+export { DataTableExport } from './data-table-export'
+export type {
+  DataTableExportParams,
+  DataTableExportProps,
+  DataTableExportScope,
+} from './data-table-export'
 export {
   DataTableFilterForm,
   useDataTableFilterFormContext,
