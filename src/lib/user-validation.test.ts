@@ -7,6 +7,7 @@ import {
   createUserFormSchema,
   deleteUserPayloadSchema,
   editUserFormSchema,
+  exportUsersPayloadSchema,
   normalizeOptionalString,
   optionalPhoneSchema,
   parseUsersSearch,
@@ -347,6 +348,53 @@ describe('user-validation schemas and helpers', () => {
         search: 'a'.repeat(101),
         roleId: 'all',
       }).success,
+    ).toBe(false)
+  })
+
+  it('validates exportUsersPayloadSchema with optional search, roleId, and selectedIds', () => {
+    expect(exportUsersPayloadSchema.parse({})).toEqual({
+      search: undefined,
+      roleId: undefined,
+      selectedIds: undefined,
+    })
+
+    expect(
+      exportUsersPayloadSchema.parse({
+        search: '  alice  ',
+        roleId: 'all',
+        selectedIds: [' u1 ', 'u2'],
+      }),
+    ).toEqual({
+      search: 'alice',
+      roleId: undefined,
+      selectedIds: ['u1', 'u2'],
+    })
+
+    expect(
+      exportUsersPayloadSchema.parse({
+        search: '   ',
+        roleId: ' role_admin ',
+      }),
+    ).toEqual({
+      search: undefined,
+      roleId: 'role_admin',
+      selectedIds: undefined,
+    })
+
+    expect(
+      exportUsersPayloadSchema.safeParse({ search: 123 }).success,
+    ).toBe(false)
+    expect(
+      exportUsersPayloadSchema.safeParse({ search: 'a'.repeat(101) }).success,
+    ).toBe(false)
+    expect(
+      exportUsersPayloadSchema.safeParse({ selectedIds: [] }).success,
+    ).toBe(false)
+    expect(
+      exportUsersPayloadSchema.safeParse({ selectedIds: [''] }).success,
+    ).toBe(false)
+    expect(
+      exportUsersPayloadSchema.safeParse({ selectedIds: ['   '] }).success,
     ).toBe(false)
   })
 })

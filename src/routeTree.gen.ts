@@ -18,6 +18,7 @@ import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_auth
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
 import { Route as ApiStoragePresignRouteImport } from './routes/api/storage/presign'
+import { Route as ApiUsersExportRouteImport } from './routes/api/users/export'
 import { Route as ApiStoragePresignedSplatRouteImport } from './routes/api/storage/presigned/$'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
@@ -65,6 +66,11 @@ const ApiStoragePresignRoute = ApiStoragePresignRouteImport.update({
   path: '/api/storage/presign',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiUsersExportRoute = ApiUsersExportRouteImport.update({
+  id: '/api/users/export',
+  path: '/api/users/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStoragePresignedSplatRoute =
   ApiStoragePresignedSplatRouteImport.update({
     id: '/api/storage/presigned/$',
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
+  '/api/users/export': typeof ApiUsersExportRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
 }
 export interface FileRoutesByTo {
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
+  '/api/users/export': typeof ApiUsersExportRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
 }
 export interface FileRoutesById {
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
+  '/api/users/export': typeof ApiUsersExportRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
 }
 export interface FileRouteTypes {
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/storage/presign'
+    | '/api/users/export'
     | '/api/storage/presigned/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -129,6 +139,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/storage/presign'
+    | '/api/users/export'
     | '/api/storage/presigned/$'
   id:
     | '__root__'
@@ -141,6 +152,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/storage/presign'
+    | '/api/users/export'
     | '/api/storage/presigned/$'
   fileRoutesById: FileRoutesById
 }
@@ -151,6 +163,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiFilesSplatRoute: typeof ApiFilesSplatRoute
   ApiStoragePresignRoute: typeof ApiStoragePresignRoute
+  ApiUsersExportRoute: typeof ApiUsersExportRoute
   ApiStoragePresignedSplatRoute: typeof ApiStoragePresignedSplatRoute
 }
 
@@ -219,6 +232,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoragePresignRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/users/export': {
+      id: '/api/users/export'
+      path: '/api/users/export'
+      fullPath: '/api/users/export'
+      preLoaderRoute: typeof ApiUsersExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/storage/presigned/$': {
       id: '/api/storage/presigned/$'
       path: '/api/storage/presigned/$'
@@ -252,6 +272,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiFilesSplatRoute: ApiFilesSplatRoute,
   ApiStoragePresignRoute: ApiStoragePresignRoute,
+  ApiUsersExportRoute: ApiUsersExportRoute,
   ApiStoragePresignedSplatRoute: ApiStoragePresignedSplatRoute,
 }
 export const routeTree = rootRouteImport

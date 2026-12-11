@@ -186,6 +186,27 @@ export const usersFilterFormSchema = z.object({
   roleId: z.string(),
 })
 
+export const exportUsersPayloadSchema = z.object({
+  search: z
+    .string()
+    .trim()
+    .max(100, '搜索关键词不能超过 100 个字符')
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+  roleId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) =>
+      value && value.length > 0 && value !== 'all' ? value : undefined,
+    ),
+  selectedIds: z
+    .array(z.string().trim().min(1, '选中的用户 ID 不能为空'))
+    .min(1, '请至少选择一个用户')
+    .max(10_000, '单次最多选择 10000 个用户')
+    .optional(),
+})
+
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
 export type EditUserFormValues = z.infer<typeof editUserFormSchema>
 export type ResetUserPasswordFormValues = z.infer<
@@ -195,6 +216,7 @@ export type AccountProfileFormValues = z.infer<typeof accountProfileFormSchema>
 export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>
 export type UsersSearchParams = z.infer<typeof usersSearchParamsSchema>
 export type UsersFilterFormValues = z.infer<typeof usersFilterFormSchema>
+export type ExportUsersPayload = z.infer<typeof exportUsersPayloadSchema>
 
 export function parseUsersSearch(
   raw: Record<string, unknown>,
