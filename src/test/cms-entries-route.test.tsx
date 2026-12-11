@@ -365,7 +365,7 @@ describe('cms entries routes', () => {
     })
   })
 
-  it('renders /cms/entries/new split editor, enforces cms:publish in UI, inserts media, and creates draft', async () => {
+  it('renders /cms/entries/new WYSIWYG editor, enforces cms:publish in UI, inserts media, and creates draft', async () => {
     getServerSessionMock.mockResolvedValue({
       user: {
         id: 'user-2',
@@ -390,16 +390,14 @@ describe('cms entries routes', () => {
     })
 
     await user.type(screen.getByLabelText('标题'), 'New Editor Post')
-    await user.type(
-      screen.getByLabelText('Markdown 正文'),
-      '## Live Heading',
-    )
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { level: 2, name: 'Live Heading' }),
-      ).toBeInTheDocument()
+    const editorTextbox = await screen.findByRole('textbox', {
+      name: '正文内容',
     })
+    expect(editorTextbox).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '加粗' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '二级标题' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '插入表格' })).toBeInTheDocument()
 
     expect(
       screen.getByText(/当前角色无发布权限/),
@@ -412,9 +410,9 @@ describe('cms entries routes', () => {
     await user.click(screen.getByText('hero.png'))
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Markdown 正文')).toHaveValue(
-        '## Live Heading![Hero Image](/api/files/cms/hero.png)',
-      )
+      expect(
+        editorTextbox.querySelector('img[src="/api/files/cms/hero.png"]'),
+      ).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('button', { name: '保存内容' }))
@@ -425,6 +423,7 @@ describe('cms entries routes', () => {
           type: 'post',
           title: 'New Editor Post',
           status: 'draft',
+          content: expect.stringContaining('/api/files/cms/hero.png'),
         }),
       })
     })

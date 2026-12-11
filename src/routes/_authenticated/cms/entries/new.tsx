@@ -35,6 +35,7 @@ function NewCmsEntryPage() {
   const { categories, tags } = Route.useLoaderData()
   const canWrite = hasPermission(user, PERMISSIONS.CMS_WRITE)
   const canPublish = hasPermission(user, PERMISSIONS.CMS_PUBLISH)
+  const canUploadMedia = hasPermission(user, PERMISSIONS.CMS_MEDIA)
 
   return (
     <EntryEditor
@@ -43,6 +44,7 @@ function NewCmsEntryPage() {
       tags={tags}
       canWrite={canWrite}
       canPublish={canPublish}
+      canUploadMedia={canUploadMedia}
     />
   )
 }

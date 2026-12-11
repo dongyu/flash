@@ -40,7 +40,8 @@ const samplePost: CmsEntryRecord = {
   title: 'TypeScript 实战指南',
   slug: 'typescript-guide',
   excerpt: '深入浅出 TypeScript 类型系统',
-  content: '# 章节一\n\n这是**加粗**内容。\n\n```ts\nconst x: number = 42\n```',
+  content:
+    '<h1>章节一</h1><p>这是<strong>加粗</strong>内容。</p><pre><code class="language-ts">const x: number = 42</code></pre>',
   status: 'published',
   publishedAt: '2026-05-10T08:00:00.000Z',
   categoryId: 'cat-1',
@@ -67,7 +68,7 @@ const samplePage: CmsEntryRecord = {
   title: '关于我们',
   slug: 'about',
   excerpt: '了解 Flash 团队',
-  content: '## 我们的使命\n\n打造现代化的内容管理系统。',
+  content: '<h2>我们的使命</h2><p>打造现代化的内容管理系统。</p>',
   status: 'published',
   publishedAt: '2026-05-01T08:00:00.000Z',
   categoryId: null,

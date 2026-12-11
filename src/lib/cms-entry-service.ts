@@ -4,6 +4,7 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import * as schema from '#/db/schema'
 import type { CmsEntryStatus, CmsEntryType } from '#/db/schema'
 import { buildCmsEntrySearchCondition } from '#/lib/cms-entry-query'
+import { sanitizeCmsHtml } from '#/lib/cms-html'
 import {
   DEFAULT_CMS_ENTRIES_PAGE_SIZE,
   createCmsEntryPayloadSchema,
@@ -472,7 +473,7 @@ export function createCmsEntryService(database: AppDatabase) {
           title: data.title,
           slug,
           excerpt: normalizeOptionalEntryText(data.excerpt),
-          content: data.content,
+          content: sanitizeCmsHtml(data.content),
           status: data.status,
           publishedAt,
           categoryId,
@@ -541,7 +542,7 @@ export function createCmsEntryService(database: AppDatabase) {
             title: data.title,
             slug,
             excerpt: normalizeOptionalEntryText(data.excerpt),
-            content: data.content,
+            content: sanitizeCmsHtml(data.content),
             status: data.status,
             publishedAt,
             categoryId,

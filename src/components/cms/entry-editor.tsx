@@ -1,23 +1,18 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeftIcon,
-  BoldIcon,
-  CodeIcon,
   ExternalLinkIcon,
-  Heading2Icon,
   ImageIcon,
-  ItalicIcon,
-  LinkIcon,
   Loader2Icon,
   SaveIcon,
   Trash2Icon,
 } from 'lucide-react'
 
-import { MarkdownRenderer } from '#/components/cms/markdown-renderer'
 import { MediaPickerDialog } from '#/components/cms/media-picker-dialog'
+import { RichTextEditor } from '#/components/cms/rich-text-editor'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { Button, buttonVariants } from '#/components/ui/button'
@@ -51,6 +46,7 @@ export interface EntryEditorProps {
   tags: Array<CmsTagRecord>
   canWrite: boolean
   canPublish: boolean
+  canUploadMedia?: boolean
 }
 
 function toDatetimeLocalValue(iso: string | null | undefined): string {
@@ -87,15 +83,19 @@ export function EntryEditor({
   tags,
   canWrite,
   canPublish,
+  canUploadMedia = true,
 }: EntryEditorProps) {
   const router = useRouter()
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [slugTouched, setSlugTouched] = useState(Boolean(entry?.slug))
   const [coverPreview, setCoverPreview] =
     useState<CmsEntryCoverAssetSummary | null>(entry?.coverAsset ?? null)
   const [mediaPickerTarget, setMediaPickerTarget] = useState<
     'inline' | 'cover' | null
   >(null)
+  const [pendingInsertImage, setPendingInsertImage] = useState<{
+    url: string
+    alt?: string | null
+  } | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
 
@@ -117,47 +117,12 @@ export function EntryEditor({
     },
   })
 
-  const watchedContent = form.watch('content')
   const watchedType = form.watch('type')
   const watchedSlug = form.watch('slug')
   const watchedTitle = form.watch('title')
   const watchedStatus = form.watch('status')
   const isPublishedEntryWithoutPublishPerm =
     !canPublish && entry?.status === 'published'
-
-  function insertMarkdownSnippet(
-    before: string,
-    after = '',
-    placeholder = '文本',
-  ) {
-    const textarea = textareaRef.current
-    const current = form.getValues('content')
-    if (!textarea) {
-      form.setValue('content', `${current}${before}${placeholder}${after}`, {
-        shouldDirty: true,
-      })
-      return
-    }
-
-    const start = textarea.selectionStart
-    const end = textarea.selectionEnd
-    const selected = current.slice(start, end) || placeholder
-    const nextValue =
-      current.slice(0, start) +
-      before +
-      selected +
-      after +
-      current.slice(end)
-
-    form.setValue('content', nextValue, { shouldDirty: true })
-
-    requestAnimationFrame(() => {
-      textarea.focus()
-      const cursorStart = start + before.length
-      const cursorEnd = cursorStart + selected.length
-      textarea.setSelectionRange(cursorStart, cursorEnd)
-    })
-  }
 
   function handleMediaSelected(asset: MediaAssetItem) {
     if (mediaPickerTarget === 'cover') {
@@ -172,8 +137,10 @@ export function EntryEditor({
     }
 
     if (mediaPickerTarget === 'inline') {
-      const altText = asset.alt?.trim() || asset.filename
-      insertMarkdownSnippet(`![${altText}](${asset.url})`, '', '')
+      setPendingInsertImage({
+        url: asset.url,
+        alt: asset.alt?.trim() || asset.filename,
+      })
     }
   }
 
@@ -396,111 +363,24 @@ export function EntryEditor({
             />
           </div>
 
-          <div className="overflow-hidden rounded-lg border bg-card">
-            <div className="flex flex-wrap items-center gap-1 border-b bg-muted/30 px-2 py-1.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() => insertMarkdownSnippet('**', '**', '加粗文本')}
-              >
-                <BoldIcon className="mr-1 size-4" />
-                加粗
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() => insertMarkdownSnippet('*', '*', '斜体文本')}
-              >
-                <ItalicIcon className="mr-1 size-4" />
-                斜体
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() => insertMarkdownSnippet('\n## ', '\n', '二级标题')}
-              >
-                <Heading2Icon className="mr-1 size-4" />
-                标题
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() =>
-                  insertMarkdownSnippet('[', '](https://example.com)', '链接文本')
-                }
-              >
-                <LinkIcon className="mr-1 size-4" />
-                链接
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() =>
-                  insertMarkdownSnippet('\n```ts\n', '\n```\n', 'const x = 1')
-                }
-              >
-                <CodeIcon className="mr-1 size-4" />
-                代码块
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!canWrite}
-                onClick={() => setMediaPickerTarget('inline')}
-              >
-                <ImageIcon className="mr-1 size-4" />
-                插入图片
-              </Button>
-            </div>
-
-            <div className="grid min-h-[520px] grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-              <div className="flex flex-col p-3">
-                <Controller
-                  control={form.control}
-                  name="content"
-                  render={({ field }) => (
-                    <Field className="flex flex-1 flex-col">
-                      <FieldLabel
-                        htmlFor="entry-content"
-                        className="sr-only"
-                      >
-                        Markdown 正文
-                      </FieldLabel>
-                      <Textarea
-                        id="entry-content"
-                        ref={textareaRef}
-                        disabled={!canWrite}
-                        placeholder="使用 Markdown 编写内容..."
-                        className="min-h-[480px] flex-1 resize-none border-0 p-0 font-mono text-sm shadow-none focus-visible:ring-0"
-                        value={field.value}
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        name={field.name}
-                      />
-                    </Field>
-                  )}
+          <Controller
+            control={form.control}
+            name="content"
+            render={({ field }) => (
+              <Field>
+                <FieldLabel className="sr-only">正文内容</FieldLabel>
+                <RichTextEditor
+                  value={field.value}
+                  onChange={field.onChange}
+                  onRequestMediaPicker={() => setMediaPickerTarget('inline')}
+                  pendingInsertImage={pendingInsertImage}
+                  onPendingImageConsumed={() => setPendingInsertImage(null)}
+                  disabled={!canWrite}
+                  canUploadMedia={canUploadMedia}
                 />
-              </div>
-
-              <div className="max-h-[600px] overflow-y-auto bg-background p-4">
-                <div className="mb-2 text-xs font-medium text-muted-foreground">
-                  实时预览
-                </div>
-                <MarkdownRenderer content={watchedContent} />
-              </div>
-            </div>
-          </div>
+              </Field>
+            )}
+          />
         </div>
 
         <div className="flex flex-col gap-4">

@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { ArrowLeftIcon, EyeIcon } from 'lucide-react'
 
-import { MarkdownRenderer } from '#/components/cms/markdown-renderer'
+import { ContentRenderer } from '#/components/cms/content-renderer'
 import { PublicLayout } from '#/components/cms/public-layout'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { buttonVariants } from '#/components/ui/button'
@@ -98,7 +98,7 @@ function PublicStandalonePage() {
           </div>
         ) : null}
 
-        <MarkdownRenderer content={entry.content} />
+        <ContentRenderer content={entry.content} />
       </article>
     </PublicLayout>
   )
