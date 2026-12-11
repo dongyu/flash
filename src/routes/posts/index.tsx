@@ -193,7 +193,7 @@ function PublicPostsIndexPage() {
               const categoryItems = [
                 { value: 'all', label: '全部分类' },
                 ...categories.map((category) => ({
-                  value: category.slug,
+                  value: category.id,
                   label: `${category.name} (${category.postCount})`,
                 })),
               ]
@@ -227,7 +227,7 @@ function PublicPostsIndexPage() {
               const tagItems = [
                 { value: 'all', label: '全部标签' },
                 ...tags.map((tag) => ({
-                  value: tag.slug,
+                  value: tag.id,
                   label: `#${tag.name} (${tag.postCount})`,
                 })),
               ]
@@ -292,7 +292,7 @@ function PublicPostsIndexPage() {
                         {post.category ? (
                           <Link
                             to="/posts"
-                            search={{ category: post.category.slug }}
+                            search={{ category: post.category.id }}
                           >
                             <Badge variant="secondary">
                               {post.category.name}
@@ -331,7 +331,7 @@ function PublicPostsIndexPage() {
                           <Link
                             key={tag.id}
                             to="/posts"
-                            search={{ tag: tag.slug }}
+                            search={{ tag: tag.id }}
                           >
                             <Badge variant="outline" className="text-xs">
                               #{tag.name}

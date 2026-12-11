@@ -44,8 +44,8 @@ const samplePost: CmsEntryRecord = {
     '<h1>章节一</h1><p>这是<strong>加粗</strong>内容。</p><pre><code class="language-ts">const x: number = 42</code></pre>',
   status: 'published',
   categoryId: 'cat-1',
-  category: { id: 'cat-1', name: '工程实践', slug: 'engineering' },
-  tags: [{ id: 'tag-1', name: 'TypeScript', slug: 'typescript' }],
+  category: { id: 'cat-1', name: '工程实践' },
+  tags: [{ id: 'tag-1', name: 'TypeScript' }],
   authorId: 'user-1',
   author: { id: 'user-1', name: '张三' },
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -89,7 +89,6 @@ describe('cms public routes integration', () => {
       {
         id: 'cat-1',
         name: '工程实践',
-        slug: 'engineering',
         description: null,
         postCount: 1,
       },
@@ -98,7 +97,6 @@ describe('cms public routes integration', () => {
       {
         id: 'tag-1',
         name: 'TypeScript',
-        slug: 'typescript',
         postCount: 1,
       },
     ])

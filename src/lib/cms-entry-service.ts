@@ -39,13 +39,11 @@ export class CmsEntryError extends Error {
 export interface CmsEntryCategorySummary {
   id: string
   name: string
-  slug: string
 }
 
 export interface CmsEntryTagSummary {
   id: string
   name: string
-  slug: string
 }
 
 export interface CmsEntryAuthorSummary {
@@ -130,7 +128,6 @@ export async function hydrateCmsEntryRows(
           .select({
             id: schema.cmsCategory.id,
             name: schema.cmsCategory.name,
-            slug: schema.cmsCategory.slug,
           })
           .from(schema.cmsCategory)
           .where(inArray(schema.cmsCategory.id, categoryIds))
@@ -149,7 +146,6 @@ export async function hydrateCmsEntryRows(
         entryId: schema.cmsEntryTag.entryId,
         tagId: schema.cmsTag.id,
         tagName: schema.cmsTag.name,
-        tagSlug: schema.cmsTag.slug,
       })
       .from(schema.cmsEntryTag)
       .innerJoin(schema.cmsTag, eq(schema.cmsEntryTag.tagId, schema.cmsTag.id))
@@ -165,7 +161,6 @@ export async function hydrateCmsEntryRows(
     existing.push({
       id: row.tagId,
       name: row.tagName,
-      slug: row.tagSlug,
     })
     tagsByEntryId.set(row.entryId, existing)
   }

@@ -151,7 +151,6 @@ export const verification = sqliteTable(
 export const cmsCategory = sqliteTable('cms_category', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
-  slug: text('slug').notNull().unique(),
   description: text('description'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -165,7 +164,6 @@ export const cmsCategory = sqliteTable('cms_category', {
 export const cmsTag = sqliteTable('cms_tag', {
   id: text('id').primaryKey(),
   name: text('name').notNull().unique(),
-  slug: text('slug').notNull().unique(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .notNull(),

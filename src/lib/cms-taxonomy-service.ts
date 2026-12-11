@@ -8,7 +8,6 @@ import {
   createTagPayloadSchema,
   deleteTaxonomyPayloadSchema,
   normalizeOptionalTaxonomyText,
-  slugifyTaxonomyName,
   updateCategoryPayloadSchema,
   updateTagPayloadSchema,
 } from './cms-taxonomy-validation.ts'
@@ -36,7 +35,6 @@ export class CmsTaxonomyError extends Error {
 export interface CmsCategoryRecord {
   id: string
   name: string
-  slug: string
   description: string | null
   createdAt: string
   updatedAt: string
@@ -45,33 +43,28 @@ export interface CmsCategoryRecord {
 export interface CmsTagRecord {
   id: string
   name: string
-  slug: string
   createdAt: string
   updatedAt: string
 }
 
 export interface CreateCategoryInput {
   name: string
-  slug?: string | null
   description?: string | null
 }
 
 export interface UpdateCategoryInput {
   id: string
   name: string
-  slug?: string | null
   description?: string | null
 }
 
 export interface CreateTagInput {
   name: string
-  slug?: string | null
 }
 
 export interface UpdateTagInput {
   id: string
   name: string
-  slug?: string | null
 }
 
 export interface DeleteTaxonomyInput {
@@ -89,7 +82,6 @@ function serializeCategory(
   return {
     id: row.id,
     name: row.name,
-    slug: row.slug,
     description: row.description,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -100,7 +92,6 @@ function serializeTag(row: typeof schema.cmsTag.$inferSelect): CmsTagRecord {
   return {
     id: row.id,
     name: row.name,
-    slug: row.slug,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
@@ -109,14 +100,13 @@ function serializeTag(row: typeof schema.cmsTag.$inferSelect): CmsTagRecord {
 export function createCmsTaxonomyService(database: AppDatabase) {
   const db = database as unknown as QueryableDb
 
-  async function ensureUniqueTaxonomyFields(params: {
+  async function ensureUniqueTaxonomyName(params: {
     table: typeof schema.cmsCategory | typeof schema.cmsTag
     label: string
     name: string
-    slug: string
     excludeId?: string
   }): Promise<void> {
-    const { table, label, name, slug, excludeId } = params
+    const { table, label, name, excludeId } = params
 
     const nameCondition = excludeId
       ? and(eq(table.name, name), ne(table.id, excludeId))
@@ -128,18 +118,6 @@ export function createCmsTaxonomyService(database: AppDatabase) {
       .limit(1)
     if (existingByName.length > 0) {
       throw new CmsTaxonomyError(`${label}名称已存在`, 'CONFLICT', 409)
-    }
-
-    const slugCondition = excludeId
-      ? and(eq(table.slug, slug), ne(table.id, excludeId))
-      : eq(table.slug, slug)
-    const existingBySlug = await db
-      .select({ id: table.id })
-      .from(table)
-      .where(slugCondition)
-      .limit(1)
-    if (existingBySlug.length > 0) {
-      throw new CmsTaxonomyError(`${label} Slug 已存在`, 'CONFLICT', 409)
     }
   }
 
@@ -164,15 +142,12 @@ export function createCmsTaxonomyService(database: AppDatabase) {
     }
 
     const name = parsed.data.name
-    const explicitSlug = normalizeOptionalTaxonomyText(parsed.data.slug)
-    const slug = explicitSlug ?? slugifyTaxonomyName(name)
     const description = normalizeOptionalTaxonomyText(parsed.data.description)
 
-    await ensureUniqueTaxonomyFields({
+    await ensureUniqueTaxonomyName({
       table: schema.cmsCategory,
       label: '分类',
       name,
-      slug,
     })
 
     const now = new Date()
@@ -181,7 +156,6 @@ export function createCmsTaxonomyService(database: AppDatabase) {
       .values({
         id: crypto.randomUUID(),
         name,
-        slug,
         description,
         createdAt: now,
         updatedAt: now,
@@ -214,21 +188,15 @@ export function createCmsTaxonomyService(database: AppDatabase) {
     }
 
     const name = parsed.data.name
-    const slug =
-      parsed.data.slug === undefined
-        ? existing.slug
-        : (normalizeOptionalTaxonomyText(parsed.data.slug) ??
-          slugifyTaxonomyName(name))
     const description =
       parsed.data.description === undefined
         ? existing.description
         : normalizeOptionalTaxonomyText(parsed.data.description)
 
-    await ensureUniqueTaxonomyFields({
+    await ensureUniqueTaxonomyName({
       table: schema.cmsCategory,
       label: '分类',
       name,
-      slug,
       excludeId: existing.id,
     })
 
@@ -236,7 +204,6 @@ export function createCmsTaxonomyService(database: AppDatabase) {
       .update(schema.cmsCategory)
       .set({
         name,
-        slug,
         description,
         updatedAt: new Date(),
       })
@@ -299,14 +266,11 @@ export function createCmsTaxonomyService(database: AppDatabase) {
     }
 
     const name = parsed.data.name
-    const explicitSlug = normalizeOptionalTaxonomyText(parsed.data.slug)
-    const slug = explicitSlug ?? slugifyTaxonomyName(name)
 
-    await ensureUniqueTaxonomyFields({
+    await ensureUniqueTaxonomyName({
       table: schema.cmsTag,
       label: '标签',
       name,
-      slug,
     })
 
     const now = new Date()
@@ -315,7 +279,6 @@ export function createCmsTaxonomyService(database: AppDatabase) {
       .values({
         id: crypto.randomUUID(),
         name,
-        slug,
         createdAt: now,
         updatedAt: now,
       })
@@ -345,17 +308,11 @@ export function createCmsTaxonomyService(database: AppDatabase) {
     }
 
     const name = parsed.data.name
-    const slug =
-      parsed.data.slug === undefined
-        ? existing.slug
-        : (normalizeOptionalTaxonomyText(parsed.data.slug) ??
-          slugifyTaxonomyName(name))
 
-    await ensureUniqueTaxonomyFields({
+    await ensureUniqueTaxonomyName({
       table: schema.cmsTag,
       label: '标签',
       name,
-      slug,
       excludeId: existing.id,
     })
 
@@ -363,7 +320,6 @@ export function createCmsTaxonomyService(database: AppDatabase) {
       .update(schema.cmsTag)
       .set({
         name,
-        slug,
         updatedAt: new Date(),
       })
       .where(eq(schema.cmsTag.id, existing.id))

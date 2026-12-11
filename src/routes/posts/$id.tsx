@@ -99,7 +99,7 @@ function PublicEntryDetailPage() {
                 <Link
                   key={tag.id}
                   to="/posts"
-                  search={{ tag: tag.slug }}
+                  search={{ tag: tag.id }}
                   className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
                 >
                   #{tag.name}

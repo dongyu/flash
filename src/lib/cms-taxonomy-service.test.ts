@@ -7,7 +7,6 @@ import { createAuthUser } from '#/lib/auth-users'
 import { AuthorizationError, PERMISSIONS } from '#/lib/permissions'
 import { createRoleService } from '#/lib/role-service'
 import {
-  CmsTaxonomyError,
   createCmsTaxonomyService,
 } from '#/lib/cms-taxonomy-service'
 import {
@@ -23,7 +22,7 @@ import {
 import { createTestAuthContext, extractCookieHeader } from '#/test/auth-sqlite'
 
 describe('cmsTaxonomyService', () => {
-  it('creates categories with auto-generated slugs and enforces unique name and slug', async () => {
+  it('creates categories and enforces unique name', async () => {
     const { sqlite, db } = createTestAuthContext()
     try {
       const service = createCmsTaxonomyService(db)
@@ -33,33 +32,24 @@ describe('cmsTaxonomyService', () => {
         description: 'Articles about technology',
       })
       expect(tech.name).toBe('Tech News & Guides')
-      expect(tech.slug).toBe('tech-news-guides')
       expect(tech.description).toBe('Articles about technology')
 
       const cjk = await service.createCategory({
         name: '技术随笔',
       })
       expect(cjk.name).toBe('技术随笔')
-      expect(cjk.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
       expect(cjk.description).toBeNull()
 
       const list = await service.listCategories()
       expect(list).toHaveLength(2)
 
       await expect(
-        service.createCategory({ name: 'Tech News & Guides', slug: 'other' }),
+        service.createCategory({ name: 'Tech News & Guides' }),
       ).rejects.toMatchObject({
         name: 'CmsTaxonomyError',
         code: 'CONFLICT',
         status: 409,
       })
-
-      await expect(
-        service.createCategory({
-          name: 'Another Name',
-          slug: 'tech-news-guides',
-        }),
-      ).rejects.toBeInstanceOf(CmsTaxonomyError)
     } finally {
       sqlite.close()
     }
@@ -75,18 +65,15 @@ describe('cmsTaxonomyService', () => {
       const updated = await service.updateCategory({
         id: catA.id,
         name: 'Category A Updated',
-        slug: 'category-a-custom',
         description: 'Updated description',
       })
       expect(updated.name).toBe('Category A Updated')
-      expect(updated.slug).toBe('category-a-custom')
       expect(updated.description).toBe('Updated description')
 
       await expect(
         service.updateCategory({
           id: catA.id,
           name: 'Category B',
-          slug: 'category-a-custom',
         }),
       ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 })
 
@@ -123,23 +110,21 @@ describe('cmsTaxonomyService', () => {
 
       const tag1 = await service.createTag({ name: 'TypeScript' })
       const tag2 = await service.createTag({ name: '前端框架' })
-      expect(tag1.slug).toBe('typescript')
-      expect(tag2.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      expect(tag1.name).toBe('TypeScript')
+      expect(tag2.name).toBe('前端框架')
 
       const tags = await service.listTags()
       expect(tags).toHaveLength(2)
 
       await expect(
-        service.createTag({ name: 'TypeScript', slug: 'ts-alt' }),
+        service.createTag({ name: 'TypeScript' }),
       ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 })
 
       const updated = await service.updateTag({
         id: tag1.id,
         name: 'TS',
-        slug: 'ts',
       })
       expect(updated.name).toBe('TS')
-      expect(updated.slug).toBe('ts')
 
       await db.insert(schema.cmsEntry).values({
         id: 'entry-2',

@@ -31,15 +31,12 @@ describe('cms public API', () => {
       const taxonomyService = createCmsTaxonomyService(db)
       const techCategory = await taxonomyService.createCategory({
         name: 'Engineering',
-        slug: 'engineering',
       })
       const emptyCategory = await taxonomyService.createCategory({
         name: 'Announcements',
-        slug: 'announcements',
       })
       const tsTag = await taxonomyService.createTag({
         name: 'TypeScript',
-        slug: 'typescript',
       })
 
       const entryService = createCmsEntryService(db)
@@ -92,7 +89,7 @@ describe('cms public API', () => {
 
       const filteredResponse = await handlePublicEntriesApiRequest(
         new Request(
-          'http://localhost/api/cms/entries?category=engineering&tag=typescript&search=Guide',
+          `http://localhost/api/cms/entries?category=${techCategory.id}&tag=${tsTag.id}&search=Guide`,
         ),
         { db },
       )

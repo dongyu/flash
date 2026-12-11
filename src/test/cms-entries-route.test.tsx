@@ -179,7 +179,6 @@ const sampleCategories: Array<CmsCategoryRecord> = [
   {
     id: 'cat-1',
     name: 'Engineering',
-    slug: 'engineering',
     description: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -190,7 +189,6 @@ const sampleTags: Array<CmsTagRecord> = [
   {
     id: 'tag-1',
     name: 'TypeScript',
-    slug: 'typescript',
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
@@ -214,8 +212,8 @@ const sampleEntry: CmsEntryRecord = {
   content: '<p>Hello world</p>',
   status: 'draft',
   categoryId: 'cat-1',
-  category: { id: 'cat-1', name: 'Engineering', slug: 'engineering' },
-  tags: [{ id: 'tag-1', name: 'TypeScript', slug: 'typescript' }],
+  category: { id: 'cat-1', name: 'Engineering' },
+  tags: [{ id: 'tag-1', name: 'TypeScript' }],
   authorId: 'user-1',
   author: { id: 'user-1', name: 'Admin' },
   createdAt: '2026-01-01T00:00:00.000Z',

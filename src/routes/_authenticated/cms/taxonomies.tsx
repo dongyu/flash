@@ -158,7 +158,6 @@ function CmsTaxonomiesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>名称</TableHead>
-                  <TableHead>Slug</TableHead>
                   <TableHead>描述</TableHead>
                   <TableHead>更新时间</TableHead>
                   {canWriteCms ? (
@@ -170,7 +169,7 @@ function CmsTaxonomiesPage() {
                 {categories.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canWriteCms ? 5 : 4}
+                      colSpan={canWriteCms ? 4 : 3}
                       className="h-24 text-center text-muted-foreground"
                     >
                       暂无分类
@@ -181,11 +180,6 @@ function CmsTaxonomiesPage() {
                     <TableRow key={category.id}>
                       <TableCell className="font-medium">
                         {category.name}
-                      </TableCell>
-                      <TableCell>
-                        <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {category.slug}
-                        </code>
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-muted-foreground">
                         {category.description ?? '-'}
@@ -250,7 +244,6 @@ function CmsTaxonomiesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>名称</TableHead>
-                  <TableHead>Slug</TableHead>
                   <TableHead>更新时间</TableHead>
                   {canWriteCms ? (
                     <TableHead className="w-[140px] text-right">操作</TableHead>
@@ -261,7 +254,7 @@ function CmsTaxonomiesPage() {
                 {tags.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canWriteCms ? 4 : 3}
+                      colSpan={canWriteCms ? 3 : 2}
                       className="h-24 text-center text-muted-foreground"
                     >
                       暂无标签
@@ -271,11 +264,6 @@ function CmsTaxonomiesPage() {
                   tags.map((tag) => (
                     <TableRow key={tag.id}>
                       <TableCell className="font-medium">{tag.name}</TableCell>
-                      <TableCell>
-                        <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {tag.slug}
-                        </code>
-                      </TableCell>
                       <TableCell className="text-muted-foreground">
                         {formatDate(tag.updatedAt)}
                       </TableCell>

@@ -34,7 +34,6 @@ export interface ListPublicPostsQuery {
 export interface CmsPublicCategoryRecord {
   id: string
   name: string
-  slug: string
   description: string | null
   postCount: number
 }
@@ -42,7 +41,6 @@ export interface CmsPublicCategoryRecord {
 export interface CmsPublicTagRecord {
   id: string
   name: string
-  slug: string
   postCount: number
 }
 
@@ -87,7 +85,7 @@ export function createCmsPublicService(database: AppDatabase) {
       const categories = await db
         .select({ id: schema.cmsCategory.id })
         .from(schema.cmsCategory)
-        .where(eq(schema.cmsCategory.slug, query.category))
+        .where(eq(schema.cmsCategory.id, query.category))
         .limit(1)
 
       if (categories.length === 0) {
@@ -108,7 +106,7 @@ export function createCmsPublicService(database: AppDatabase) {
         .select({ entryId: schema.cmsEntryTag.entryId })
         .from(schema.cmsEntryTag)
         .innerJoin(schema.cmsTag, eq(schema.cmsEntryTag.tagId, schema.cmsTag.id))
-        .where(eq(schema.cmsTag.slug, query.tag))
+        .where(eq(schema.cmsTag.id, query.tag))
 
       if (taggedRows.length === 0) {
         return {
@@ -189,7 +187,6 @@ export function createCmsPublicService(database: AppDatabase) {
         .select({
           id: schema.cmsCategory.id,
           name: schema.cmsCategory.name,
-          slug: schema.cmsCategory.slug,
           description: schema.cmsCategory.description,
         })
         .from(schema.cmsCategory)
@@ -223,7 +220,6 @@ export function createCmsPublicService(database: AppDatabase) {
         .select({
           id: schema.cmsTag.id,
           name: schema.cmsTag.name,
-          slug: schema.cmsTag.slug,
         })
         .from(schema.cmsTag)
         .orderBy(asc(schema.cmsTag.name)),

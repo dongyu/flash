@@ -161,7 +161,6 @@ describe('RBAC Drizzle migration', () => {
         .values({
           id: 'cat-1',
           name: 'Engineering',
-          slug: 'engineering',
         })
         .run()
 
@@ -171,18 +170,6 @@ describe('RBAC Drizzle migration', () => {
           .values({
             id: 'cat-2',
             name: 'Engineering',
-            slug: 'engineering-2',
-          })
-          .run(),
-      ).toThrow()
-
-      expect(() =>
-        db
-          .insert(schema.cmsCategory)
-          .values({
-            id: 'cat-3',
-            name: 'Engineering 3',
-            slug: 'engineering',
           })
           .run(),
       ).toThrow()
@@ -191,7 +178,6 @@ describe('RBAC Drizzle migration', () => {
         .values({
           id: 'tag-1',
           name: 'TypeScript',
-          slug: 'typescript',
         })
         .run()
 
@@ -201,18 +187,6 @@ describe('RBAC Drizzle migration', () => {
           .values({
             id: 'tag-2',
             name: 'TypeScript',
-            slug: 'ts',
-          })
-          .run(),
-      ).toThrow()
-
-      expect(() =>
-        db
-          .insert(schema.cmsTag)
-          .values({
-            id: 'tag-3',
-            name: 'TS',
-            slug: 'typescript',
           })
           .run(),
       ).toThrow()

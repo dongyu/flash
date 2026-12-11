@@ -55,7 +55,6 @@ interface TaxonomyFormDialogProps {
   title: string
   dialogDescription: string
   namePlaceholder: string
-  slugPlaceholder: string
   submitLabel: string
   errorFallback: string
   includeDescription?: boolean
@@ -71,7 +70,6 @@ function TaxonomyFormDialog({
   title,
   dialogDescription,
   namePlaceholder,
-  slugPlaceholder,
   submitLabel,
   errorFallback,
   includeDescription = false,
@@ -100,7 +98,6 @@ function TaxonomyFormDialog({
   }, [
     initialValues.description,
     initialValues.name,
-    initialValues.slug,
     open,
     reset,
   ])
@@ -151,24 +148,6 @@ function TaxonomyFormDialog({
                     {...field}
                     id={`${idPrefix}-name`}
                     placeholder={namePlaceholder}
-                    aria-invalid={fieldState.invalid}
-                    disabled={isSubmitting}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="slug"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={`${idPrefix}-slug`}>Slug</FieldLabel>
-                  <Input
-                    {...field}
-                    id={`${idPrefix}-slug`}
-                    placeholder={slugPlaceholder}
                     aria-invalid={fieldState.invalid}
                     disabled={isSubmitting}
                   />
@@ -244,12 +223,9 @@ export function CategoryFormDialog({
       idPrefix="category"
       title={isEditing ? '编辑分类' : '新建分类'}
       dialogDescription={
-        isEditing
-          ? '修改分类名称、Slug 或描述信息。'
-          : '创建内容分类；留空 Slug 时将根据名称自动生成。'
+        isEditing ? '修改分类名称或描述信息。' : '创建内容分类。'
       }
       namePlaceholder="例如：技术专栏"
-      slugPlaceholder="留空则自动生成，例如 tech-notes"
       submitLabel={isEditing ? '保存修改' : '创建分类'}
       errorFallback={
         isEditing ? '更新分类失败，请稍后重试' : '创建分类失败，请稍后重试'
@@ -257,13 +233,11 @@ export function CategoryFormDialog({
       includeDescription
       initialValues={{
         name: category?.name ?? '',
-        slug: category?.slug ?? '',
         description: category?.description ?? '',
       }}
       onSubmitValues={async (values) => {
         const payload = {
           name: values.name.trim(),
-          slug: normalizeOptionalTaxonomyText(values.slug),
           description: normalizeOptionalTaxonomyText(values.description),
         }
         if (category) {
@@ -305,26 +279,19 @@ export function TagFormDialog({
       onSuccess={onSuccess}
       idPrefix="tag"
       title={isEditing ? '编辑标签' : '新建标签'}
-      dialogDescription={
-        isEditing
-          ? '修改标签名称或 Slug。'
-          : '创建内容标签；留空 Slug 时将根据名称自动生成。'
-      }
+      dialogDescription={isEditing ? '修改标签名称。' : '创建内容标签。'}
       namePlaceholder="例如：TypeScript"
-      slugPlaceholder="留空则自动生成，例如 typescript"
       submitLabel={isEditing ? '保存修改' : '创建标签'}
       errorFallback={
         isEditing ? '更新标签失败，请稍后重试' : '创建标签失败，请稍后重试'
       }
       initialValues={{
         name: tag?.name ?? '',
-        slug: tag?.slug ?? '',
         description: '',
       }}
       onSubmitValues={async (values) => {
         const payload = {
           name: values.name.trim(),
-          slug: normalizeOptionalTaxonomyText(values.slug),
         }
         if (tag) {
           await updateTagFn({

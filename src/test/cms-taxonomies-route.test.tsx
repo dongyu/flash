@@ -163,7 +163,6 @@ const sampleCategories: Array<CmsCategoryRecord> = [
   {
     id: 'cat-1',
     name: '技术专栏',
-    slug: 'tech',
     description: '工程实践与架构分享',
     createdAt: '2026-01-05T08:30:00.000Z',
     updatedAt: '2026-01-05T08:30:00.000Z',
@@ -174,7 +173,6 @@ const sampleTags: Array<CmsTagRecord> = [
   {
     id: 'tag-1',
     name: 'TypeScript',
-    slug: 'typescript',
     createdAt: '2026-01-05T08:30:00.000Z',
     updatedAt: '2026-01-05T08:30:00.000Z',
   },
@@ -202,7 +200,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
     createCategoryFnMock.mockResolvedValue({
       id: 'cat-2',
       name: '产品动态',
-      slug: 'product-updates',
       description: null,
       createdAt: '2026-01-06T08:30:00.000Z',
       updatedAt: '2026-01-06T08:30:00.000Z',
@@ -215,14 +212,12 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
     createTagFnMock.mockResolvedValue({
       id: 'tag-2',
       name: 'React',
-      slug: 'react',
       createdAt: '2026-01-06T08:30:00.000Z',
       updatedAt: '2026-01-06T08:30:00.000Z',
     })
     updateTagFnMock.mockResolvedValue({
       ...sampleTags[0],
       name: 'TS',
-      slug: 'ts',
     })
     deleteTagFnMock.mockResolvedValue({ deleted: true, id: 'tag-1' })
   })
@@ -262,14 +257,12 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
     expect(await within(createDialog).findByText('请输入名称')).toBeInTheDocument()
 
     await user.type(within(createDialog).getByLabelText('名称'), '产品动态')
-    await user.type(within(createDialog).getByLabelText('Slug'), 'product-updates')
     await user.click(within(createDialog).getByRole('button', { name: '创建分类' }))
 
     await waitFor(() => {
       expect(createCategoryFnMock).toHaveBeenCalledWith({
         data: {
           name: '产品动态',
-          slug: 'product-updates',
           description: null,
         },
       })
@@ -287,7 +280,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
       expect(createTagFnMock).toHaveBeenCalledWith({
         data: {
           name: 'React',
-          slug: null,
         },
       })
     })
@@ -304,7 +296,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
         data: {
           id: 'tag-1',
           name: 'TS',
-          slug: 'typescript',
         },
       })
     })
@@ -332,7 +323,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
         data: {
           id: 'cat-1',
           name: '技术专栏 v2',
-          slug: 'tech',
           description: '工程实践与架构分享',
         },
       })
