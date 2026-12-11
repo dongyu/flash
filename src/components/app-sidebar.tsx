@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { LayoutDashboard, Users, Zap } from 'lucide-react'
+import { LayoutDashboard, Tags, Users, Zap } from 'lucide-react'
 
 import { NavMain } from '#/components/nav-main'
 import type { NavMainItem } from '#/components/nav-main'
@@ -22,6 +22,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
   const { user } = useRouteContext({ from: '/_authenticated' })
   const { setOpenMobile } = useSidebar()
   const canManageUsers = hasPermission(user, PERMISSIONS.USER_MANAGE)
+  const canReadCms = hasPermission(user, PERMISSIONS.CMS_READ)
 
   const navMainItems: Array<NavMainItem> = [
     {
@@ -39,6 +40,16 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
         ]
       : []),
   ]
+
+  const cmsNavItems: Array<NavMainItem> = canReadCms
+    ? [
+        {
+          title: '分类与标签',
+          url: '/cms/taxonomies' as const,
+          icon: <Tags />,
+        },
+      ]
+    : []
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -61,6 +72,9 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={navMainItems} />
+        {cmsNavItems.length > 0 ? (
+          <NavMain label="CMS" items={cmsNavItems} />
+        ) : null}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />
