@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
 import * as schema from '../db/schema.ts'
@@ -23,6 +23,7 @@ import {
 
 export const DEFAULT_USER_PAGE_SIZE = 10
 export const MAX_USER_PAGE_SIZE = 100
+export const DEFAULT_USER_EXPORT_MAX_ROWS = 10_000
 
 export interface UserRoleSummary {
   id: string
@@ -47,6 +48,13 @@ export interface ListUsersQuery {
   roleId?: string
   page?: number
   pageSize?: number
+}
+
+export interface ExportUsersQuery {
+  search?: string
+  roleId?: string
+  selectedIds?: ReadonlyArray<string>
+  maxRows?: number
 }
 
 export interface ListUsersResult {
@@ -256,17 +264,11 @@ export function createUserManagementService(
     return `${normalizedUsername}.${crypto.randomUUID().slice(0, 8)}@flash.local`
   }
 
-  async function listUsers(
-    query: ListUsersQuery = {},
-  ): Promise<ListUsersResult> {
-    const page = normalizePositiveInt(query.page, 1)
-    const pageSize = normalizePositiveInt(
-      query.pageSize,
-      DEFAULT_USER_PAGE_SIZE,
-      MAX_USER_PAGE_SIZE,
-    )
-    const offset = (page - 1) * pageSize
-
+  function buildUserWhereClause(query: {
+    search?: string
+    roleId?: string
+    selectedIds?: ReadonlyArray<string>
+  }): SQL | undefined {
     const conditions: Array<SQL> = []
     const trimmedSearch = query.search?.trim()
     if (trimmedSearch) {
@@ -286,7 +288,27 @@ export function createUserManagementService(
       conditions.push(eq(schema.user.roleId, trimmedRoleId))
     }
 
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined
+    const normalizedIds = query.selectedIds
+      ?.map((id) => id.trim())
+      .filter((id) => id.length > 0)
+    if (normalizedIds && normalizedIds.length > 0) {
+      conditions.push(inArray(schema.user.id, normalizedIds))
+    }
+
+    return conditions.length > 0 ? and(...conditions) : undefined
+  }
+
+  async function listUsers(
+    query: ListUsersQuery = {},
+  ): Promise<ListUsersResult> {
+    const page = normalizePositiveInt(query.page, 1)
+    const pageSize = normalizePositiveInt(
+      query.pageSize,
+      DEFAULT_USER_PAGE_SIZE,
+      MAX_USER_PAGE_SIZE,
+    )
+    const offset = (page - 1) * pageSize
+    const whereClause = buildUserWhereClause(query)
 
     const [{ total }] = await db
       .select({ total: count() })
@@ -311,6 +333,38 @@ export function createUserManagementService(
       pageSize,
       totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
     }
+  }
+
+  async function exportUsers(
+    query: ExportUsersQuery = {},
+  ): Promise<Array<UserListItem>> {
+    const maxRows = normalizePositiveInt(
+      query.maxRows,
+      DEFAULT_USER_EXPORT_MAX_ROWS,
+    )
+    const whereClause = buildUserWhereClause(query)
+
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(schema.user)
+      .where(whereClause)
+
+    if (total > maxRows) {
+      throw new UserManagementError(
+        `导出数据量（${total} 条）超过上限（${maxRows} 条），请先缩小筛选范围后再导出`,
+        'VALIDATION_ERROR',
+        400,
+      )
+    }
+
+    const rows = await db
+      .select(userSelectFields)
+      .from(schema.user)
+      .leftJoin(schema.role, eq(schema.user.roleId, schema.role.id))
+      .where(whereClause)
+      .orderBy(desc(schema.user.createdAt), asc(schema.user.id))
+
+    return rows.map(toUserListItem)
   }
 
   async function listAvailableRoles(): Promise<Array<AvailableRoleOption>> {
@@ -623,6 +677,7 @@ export function createUserManagementService(
 
   return {
     listUsers,
+    exportUsers,
     listAvailableRoles,
     createUser,
     updateUser,
