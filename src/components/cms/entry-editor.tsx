@@ -4,7 +4,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeftIcon,
-  ExternalLinkIcon,
   ImageIcon,
   Loader2Icon,
   SaveIcon,
@@ -70,12 +69,6 @@ function fromDatetimeLocalValue(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
 }
 
-export function buildEntryPreviewHref(type: 'post' | 'page', slug: string): string {
-  return type === 'post'
-    ? `/posts/${encodeURIComponent(slug)}?preview=true`
-    : `/p/${encodeURIComponent(slug)}?preview=true`
-}
-
 export function EntryEditor({
   mode,
   entry,
@@ -117,8 +110,6 @@ export function EntryEditor({
     },
   })
 
-  const watchedType = form.watch('type')
-  const watchedSlug = form.watch('slug')
   const watchedTitle = form.watch('title')
   const watchedStatus = form.watch('status')
   const isPublishedEntryWithoutPublishPerm =
@@ -203,9 +194,6 @@ export function EntryEditor({
     }
   }
 
-  const previewSlug = watchedSlug.trim() || entry?.slug
-  const canPreview = Boolean(previewSlug)
-
   return (
     <form
       onSubmit={form.handleSubmit(onSubmit)}
@@ -237,18 +225,6 @@ export function EntryEditor({
         </div>
 
         <div className="flex items-center gap-2">
-          {canPreview && previewSlug ? (
-            <a
-              href={buildEntryPreviewHref(watchedType, previewSlug)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              <ExternalLinkIcon className="mr-1.5 size-4" />
-              预览
-            </a>
-          ) : null}
-
           {canWrite ? (
             <Button
               type="submit"

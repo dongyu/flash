@@ -336,13 +336,8 @@ describe('cms entries routes', () => {
 
     const entryNavLinks = screen.getAllByRole('link', { name: /内容管理/ })
     expect(entryNavLinks[0]).toHaveAttribute('href', '/cms/entries')
-
-    const previewLinks = screen.getAllByRole('link', { name: '预览' })
-    expect(previewLinks[0]).toHaveAttribute(
-      'href',
-      '/posts/first-post?preview=true',
-    )
-    expect(previewLinks[1]).toHaveAttribute('href', '/p/about?preview=true')
+    expect(screen.queryByRole('link', { name: /查看博客/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '预览' })).not.toBeInTheDocument()
 
     const searchInput = screen.getByPlaceholderText('搜索标题或 Slug...')
     await user.type(searchInput, 'First')

@@ -9,7 +9,6 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import {
-  ExternalLinkIcon,
   FileTextIcon,
   Loader2Icon,
   PencilIcon,
@@ -18,7 +17,6 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 
-import { buildEntryPreviewHref } from '#/components/cms/entry-editor'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import {
   AlertDialog,
@@ -434,19 +432,6 @@ function CmsEntriesIndexPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <a
-                        href={buildEntryPreviewHref(entry.type, entry.slug)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={buttonVariants({
-                          variant: 'ghost',
-                          size: 'sm',
-                        })}
-                      >
-                        <ExternalLinkIcon className="mr-1 size-3.5" />
-                        预览
-                      </a>
-
                       <Link
                         to="/cms/entries/$entryId"
                         params={{ entryId: entry.id }}

@@ -208,7 +208,7 @@ describe('CMS Media Library route and MediaPickerDialog', () => {
 
     expect(await screen.findByText('hero-banner.png')).toBeInTheDocument()
     expect(screen.getByText('handbook.pdf')).toBeInTheDocument()
-    expect(screen.getByText('CMS')).toBeInTheDocument()
+    expect(screen.getByText('CMS 管理')).toBeInTheDocument()
     expect(
       screen
         .getAllByRole('link', { name: '媒体库' })

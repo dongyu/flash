@@ -253,7 +253,7 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
     render(<RouterProvider router={router} />)
 
     expect(await screen.findByRole('heading', { name: '分类与标签' })).toBeInTheDocument()
-    expect(screen.getByText('CMS')).toBeInTheDocument()
+    expect(screen.getByText('CMS 管理')).toBeInTheDocument()
     expect(screen.getByText('技术专栏')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /新建分类/ }))

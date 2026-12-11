@@ -1,17 +1,14 @@
 import type { ComponentProps } from 'react'
 import { Link, useRouteContext } from '@tanstack/react-router'
 import {
-  BookOpen,
   FileText,
-  ImageIcon,
   LayoutDashboard,
-  Tags,
   Users,
   Zap,
 } from 'lucide-react'
 
 import { NavMain } from '#/components/nav-main'
-import type { NavMainItem } from '#/components/nav-main'
+import type { NavMainItem, NavMainSubItem } from '#/components/nav-main'
 import { NavUser } from '#/components/nav-user'
 import {
   Sidebar,
@@ -33,6 +30,29 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
   const canReadCms = hasPermission(user, PERMISSIONS.CMS_READ)
   const canManageMedia = hasPermission(user, PERMISSIONS.CMS_MEDIA)
 
+  const cmsSubItems: Array<NavMainSubItem> = [
+    ...(canReadCms
+      ? [
+          {
+            title: '内容管理',
+            url: '/cms/entries' as const,
+          },
+          {
+            title: '分类与标签',
+            url: '/cms/taxonomies' as const,
+          },
+        ]
+      : []),
+    ...(canManageMedia
+      ? [
+          {
+            title: '媒体库',
+            url: '/cms/media' as const,
+          },
+        ]
+      : []),
+  ]
+
   const navMainItems: Array<NavMainItem> = [
     {
       title: '概览',
@@ -48,38 +68,13 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
           },
         ]
       : []),
-  ]
-
-  const cmsNavItems: Array<NavMainItem> = [
-    ...(canReadCms
+    ...(cmsSubItems.length > 0
       ? [
           {
-            title: '内容管理',
-            url: '/cms/entries' as const,
+            title: 'CMS 管理',
+            activePrefix: '/cms',
             icon: <FileText />,
-          },
-          {
-            title: '分类与标签',
-            url: '/cms/taxonomies' as const,
-            icon: <Tags />,
-          },
-        ]
-      : []),
-    ...(canManageMedia
-      ? [
-          {
-            title: '媒体库',
-            url: '/cms/media' as const,
-            icon: <ImageIcon />,
-          },
-        ]
-      : []),
-    ...(canReadCms
-      ? [
-          {
-            title: '查看博客',
-            url: '/posts' as const,
-            icon: <BookOpen />,
+            items: cmsSubItems,
           },
         ]
       : []),
@@ -106,9 +101,6 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={navMainItems} />
-        {cmsNavItems.length > 0 && (
-          <NavMain label="CMS" items={cmsNavItems} />
-        )}
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} />
