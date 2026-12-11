@@ -122,6 +122,22 @@ describe('handleUsersExportRequest', () => {
       expect(await invalidBodyRes.json()).toEqual({
         error: '选中的用户 ID 不能为空',
       })
+
+      const emptySelectedRes = await handleUsersExportRequest(
+        new Request('http://localhost/api/users/export', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: adminCookie,
+          },
+          body: JSON.stringify({ selectedIds: [] }),
+        }),
+        { db, auth },
+      )
+      expect(emptySelectedRes.status).toBe(400)
+      expect(await emptySelectedRes.json()).toEqual({
+        error: '请至少选择一个用户',
+      })
     } finally {
       sqlite.close()
     }

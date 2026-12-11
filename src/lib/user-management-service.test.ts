@@ -14,7 +14,6 @@ import {
 import {
   createUserWithAuth,
   deleteUserWithAuth,
-  exportUsersWithAuth,
   listAvailableRolesWithAuth,
   listUsersWithAuth,
   resetUserPasswordWithAuth,
@@ -1140,7 +1139,7 @@ describe('userManagementService', () => {
     }
   })
 
-  it('exports matching users with search, roleId, selectedIds, maxRows limit, and auth checks', async () => {
+  it('exports matching users with search, roleId, selectedIds, and maxRows limit', async () => {
     const { sqlite, db, auth } = createTestAuthContext()
     try {
       const roleService = createRoleService(db)
@@ -1223,43 +1222,6 @@ describe('userManagementService', () => {
         maxRows: 2,
       })
       expect(withinLimit).toHaveLength(2)
-
-      await expect(
-        exportUsersWithAuth(new Headers(), {}, { db, auth }),
-      ).rejects.toMatchObject({
-        name: AuthorizationError.name,
-        code: 'UNAUTHORIZED',
-        status: 401,
-      })
-
-      const signInResponse = await auth.api.signInUsername({
-        body: { username: 'export_bob', password: 'Password123!' },
-        asResponse: true,
-      })
-      const memberHeaders = new Headers({
-        cookie: extractCookieHeader(signInResponse.headers.get('set-cookie')),
-      })
-      await expect(
-        exportUsersWithAuth(memberHeaders, {}, { db, auth }),
-      ).rejects.toMatchObject({
-        name: AuthorizationError.name,
-        code: 'FORBIDDEN',
-        status: 403,
-      })
-
-      const adminSignIn = await auth.api.signInUsername({
-        body: { username: 'export_alice', password: 'Password123!' },
-        asResponse: true,
-      })
-      const adminHeaders = new Headers({
-        cookie: extractCookieHeader(adminSignIn.headers.get('set-cookie')),
-      })
-      const authedExport = await exportUsersWithAuth(
-        adminHeaders,
-        { search: 'export_bob' },
-        { db, auth },
-      )
-      expect(authedExport.map((item) => item.username)).toEqual(['export_bob'])
     } finally {
       sqlite.close()
     }
