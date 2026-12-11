@@ -114,26 +114,53 @@ export function MediaPickerDialog({
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (!file) return
+    if (files.length === 0) return
 
-    const validation = validateMediaFile(file)
-    if (!validation.valid) {
-      setErrorMessage(validation.error)
+    const validFiles: Array<File> = []
+    const errors: Array<string> = []
+    for (const file of files) {
+      const validation = validateMediaFile(file)
+      if (!validation.valid) {
+        errors.push(`${file.name}: ${validation.error}`)
+      } else {
+        validFiles.push(file)
+      }
+    }
+
+    if (validFiles.length === 0) {
+      setErrorMessage(errors.join('；'))
       return
     }
 
     setErrorMessage(null)
     setIsUploading(true)
     try {
-      const created = await uploadMediaFile(file)
-      onSelect(created)
-      onOpenChange(false)
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : '媒体上传失败，请稍后重试',
-      )
+      const uploaded: Array<MediaAssetItem> = []
+      for (const file of validFiles) {
+        try {
+          uploaded.push(await uploadMediaFile(file))
+        } catch (error) {
+          errors.push(
+            `${file.name}: ${
+              error instanceof Error ? error.message : '媒体上传失败，请稍后重试'
+            }`,
+          )
+        }
+      }
+      if (files.length === 1 && uploaded.length === 1 && errors.length === 0) {
+        onSelect(uploaded[0])
+        onOpenChange(false)
+        return
+      }
+      if (uploaded.length > 0) {
+        setPage(1)
+        setActiveFilters((prev) => ({ ...prev }))
+      }
+      if (errors.length > 0) {
+        setErrorMessage(errors.join('；'))
+      }
     } finally {
       setIsUploading(false)
     }
@@ -207,6 +234,7 @@ export function MediaPickerDialog({
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               accept={CMS_MEDIA_ACCEPT_ATTRIBUTE}
               className="hidden"
               onChange={handleFileChange}

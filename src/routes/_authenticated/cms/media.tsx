@@ -198,24 +198,48 @@ function CmsMediaLibraryPage() {
   }
 
   async function handleFilesUpload(fileList: FileList | null) {
-    const file = fileList?.[0]
-    if (!file) return
+    const files = Array.from(fileList ?? [])
+    if (files.length === 0) return
 
-    const validation = validateMediaFile(file)
-    if (!validation.valid) {
-      setActionError(validation.error)
+    const validFiles: Array<File> = []
+    const errors: Array<string> = []
+
+    for (const file of files) {
+      const validation = validateMediaFile(file)
+      if (!validation.valid) {
+        errors.push(`${file.name}: ${validation.error}`)
+      } else {
+        validFiles.push(file)
+      }
+    }
+
+    if (validFiles.length === 0) {
+      setActionError(errors.join('；'))
       return
     }
 
     setActionError(null)
     setIsUploading(true)
+    let uploadedCount = 0
     try {
-      await uploadMediaFile(file)
-      await router.invalidate()
-    } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : '媒体上传失败，请稍后重试',
-      )
+      for (const file of validFiles) {
+        try {
+          await uploadMediaFile(file)
+          uploadedCount += 1
+        } catch (error) {
+          errors.push(
+            `${file.name}: ${
+              error instanceof Error ? error.message : '媒体上传失败，请稍后重试'
+            }`,
+          )
+        }
+      }
+      if (uploadedCount > 0) {
+        await router.invalidate()
+      }
+      if (errors.length > 0) {
+        setActionError(errors.join('；'))
+      }
     } finally {
       setIsUploading(false)
     }
@@ -313,13 +337,30 @@ function CmsMediaLibraryPage() {
       </div>
 
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="点击或拖拽上传文件"
+        onClick={() => {
+          if (!isUploading) {
+            fileInputRef.current?.click()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (
+            !isUploading &&
+            (event.key === 'Enter' || event.key === ' ')
+          ) {
+            event.preventDefault()
+            fileInputRef.current?.click()
+          }
+        }}
         onDragOver={(event) => {
           event.preventDefault()
           setIsDragging(true)
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
           isDragging
             ? 'border-primary bg-primary/5'
             : 'border-muted-foreground/25 hover:border-muted-foreground/50'
@@ -329,16 +370,18 @@ function CmsMediaLibraryPage() {
           ref={fileInputRef}
           data-testid="media-upload-input"
           type="file"
+          multiple
           accept={CMS_MEDIA_ACCEPT_ATTRIBUTE}
           className="hidden"
+          onClick={(event) => event.stopPropagation()}
           onChange={handleFileChange}
         />
         <UploadIcon className="mb-2 size-6 text-muted-foreground" />
         <p className="text-sm font-medium">
-          拖拽文件到此处，或点击右上角「上传文件」
+          点击此处选择文件，或拖拽多个文件到此处
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          支持 image/*、application/pdf、video/mp4，最大 50MB
+          支持 image/*、application/pdf、video/mp4，单文件最大 50MB，支持多选
         </p>
       </div>
 

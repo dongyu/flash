@@ -266,11 +266,20 @@ describe('CMS Media Library route and MediaPickerDialog', () => {
     await screen.findByText('hero-banner.png')
 
     const fileInput = screen.getByTestId('media-upload-input')
-    const file = new File(['png'], 'new-pic.png', { type: 'image/png' })
-    await user.upload(fileInput, file)
+    expect(fileInput).toHaveAttribute('multiple')
+
+    const inputClickSpy = vi.spyOn(fileInput, 'click')
+    await user.click(screen.getByRole('button', { name: '点击或拖拽上传文件' }))
+    expect(inputClickSpy).toHaveBeenCalledTimes(1)
+
+    const file1 = new File(['png1'], 'new-pic-1.png', { type: 'image/png' })
+    const file2 = new File(['png2'], 'new-pic-2.png', { type: 'image/png' })
+    await user.upload(fileInput, [file1, file2])
 
     await waitFor(() => {
-      expect(uploadMediaFileMock).toHaveBeenCalledWith(file)
+      expect(uploadMediaFileMock).toHaveBeenCalledTimes(2)
+      expect(uploadMediaFileMock).toHaveBeenNthCalledWith(1, file1)
+      expect(uploadMediaFileMock).toHaveBeenNthCalledWith(2, file2)
     })
 
     const copyButtons = screen.getAllByRole('button', { name: '复制链接' })
