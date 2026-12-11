@@ -202,6 +202,7 @@ export const exportUsersPayloadSchema = z.object({
     ),
   selectedIds: z
     .array(z.string().trim().min(1, '选中的用户 ID 不能为空'))
+    .min(1, '请至少选择一个用户')
     .max(10_000, '单次最多选择 10000 个用户')
     .optional(),
 })

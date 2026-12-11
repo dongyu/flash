@@ -388,6 +388,9 @@ describe('user-validation schemas and helpers', () => {
       exportUsersPayloadSchema.safeParse({ search: 'a'.repeat(101) }).success,
     ).toBe(false)
     expect(
+      exportUsersPayloadSchema.safeParse({ selectedIds: [] }).success,
+    ).toBe(false)
+    expect(
       exportUsersPayloadSchema.safeParse({ selectedIds: [''] }).success,
     ).toBe(false)
     expect(

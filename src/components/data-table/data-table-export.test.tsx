@@ -66,6 +66,33 @@ function Harness({
   )
 }
 
+function mockBlobDownload(objectUrl: string) {
+  let downloadedFilename = ''
+  const createObjectURLSpy = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue(objectUrl)
+  const revokeObjectURLSpy = vi
+    .spyOn(URL, 'revokeObjectURL')
+    .mockImplementation(() => {})
+  const anchorClickSpy = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedFilename = this.download
+    })
+
+  return {
+    createObjectURLSpy,
+    revokeObjectURLSpy,
+    anchorClickSpy,
+    getDownloadedFilename: () => downloadedFilename,
+    restore: () => {
+      createObjectURLSpy.mockRestore()
+      revokeObjectURLSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    },
+  }
+}
+
 describe('DataTableExport', () => {
   it('renders a single disabled button when loading or total is zero, and exports all rows with blob download when enabled', async () => {
     const user = userEvent.setup()
@@ -77,15 +104,7 @@ describe('DataTableExport', () => {
         }),
     )
 
-    const createObjectURLSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockReturnValue('blob:http://localhost/export-1')
-    const revokeObjectURLSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => {})
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {})
+    const downloadMock = mockBlobDownload('blob:http://localhost/export-1')
 
     try {
       const { rerender } = render(
@@ -126,15 +145,13 @@ describe('DataTableExport', () => {
           selectedRowIds: [],
         })
       })
-      expect(createObjectURLSpy).toHaveBeenCalledTimes(1)
-      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith(
+      expect(downloadMock.createObjectURLSpy).toHaveBeenCalledTimes(1)
+      expect(downloadMock.anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(downloadMock.revokeObjectURLSpy).toHaveBeenCalledWith(
         'blob:http://localhost/export-1',
       )
     } finally {
-      createObjectURLSpy.mockRestore()
-      revokeObjectURLSpy.mockRestore()
-      anchorClickSpy.mockRestore()
+      downloadMock.restore()
     }
   })
 
@@ -148,15 +165,7 @@ describe('DataTableExport', () => {
         }),
     )
 
-    const createObjectURLSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockReturnValue('blob:http://localhost/export-2')
-    const revokeObjectURLSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => {})
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {})
+    const downloadMock = mockBlobDownload('blob:http://localhost/export-2')
 
     try {
       render(
@@ -197,9 +206,7 @@ describe('DataTableExport', () => {
         })
       })
     } finally {
-      createObjectURLSpy.mockRestore()
-      revokeObjectURLSpy.mockRestore()
-      anchorClickSpy.mockRestore()
+      downloadMock.restore()
     }
   })
 
@@ -213,18 +220,7 @@ describe('DataTableExport', () => {
         }),
     )
 
-    const createObjectURLSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockReturnValue('blob:http://localhost/export-3')
-    const revokeObjectURLSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => {})
-    let capturedDownload = ''
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        capturedDownload = this.download
-      })
+    const downloadMock = mockBlobDownload('blob:http://localhost/export-3')
 
     try {
       render(<Harness onExport={onExport} defaultFilename="fallback.csv" />)
@@ -254,14 +250,12 @@ describe('DataTableExport', () => {
           screen.getByRole('button', { name: '导出' }),
         ).toBeEnabled()
       })
-      expect(capturedDownload).toBe('用户列表.csv')
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith(
+      expect(downloadMock.getDownloadedFilename()).toBe('用户列表.csv')
+      expect(downloadMock.revokeObjectURLSpy).toHaveBeenCalledWith(
         'blob:http://localhost/export-3',
       )
     } finally {
-      createObjectURLSpy.mockRestore()
-      revokeObjectURLSpy.mockRestore()
-      anchorClickSpy.mockRestore()
+      downloadMock.restore()
     }
   })
 
@@ -296,18 +290,7 @@ describe('DataTableExport', () => {
         }),
       )
 
-    const createObjectURLSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockReturnValue('blob:http://localhost/export-4')
-    const revokeObjectURLSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => {})
-    let capturedDownload = ''
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        capturedDownload = this.download
-      })
+    const downloadMock = mockBlobDownload('blob:http://localhost/export-4')
 
     try {
       render(<Harness onExport={onExport} />)
@@ -326,14 +309,12 @@ describe('DataTableExport', () => {
       await waitFor(() => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       })
-      expect(capturedDownload).toBe('users-export.csv')
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith(
+      expect(downloadMock.getDownloadedFilename()).toBe('users-export.csv')
+      expect(downloadMock.revokeObjectURLSpy).toHaveBeenCalledWith(
         'blob:http://localhost/export-4',
       )
     } finally {
-      createObjectURLSpy.mockRestore()
-      revokeObjectURLSpy.mockRestore()
-      anchorClickSpy.mockRestore()
+      downloadMock.restore()
     }
   })
 })
