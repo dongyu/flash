@@ -371,7 +371,8 @@ export function createUserManagementService(
     const roles = await roleService.listRoles()
     const builtInOrder: Record<string, number> = {
       [SYSTEM_ROLE_CODES.ADMIN]: 0,
-      [SYSTEM_ROLE_CODES.USER]: 1,
+      [SYSTEM_ROLE_CODES.EDITOR]: 1,
+      [SYSTEM_ROLE_CODES.USER]: 2,
     }
 
     return roles

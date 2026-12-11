@@ -179,7 +179,7 @@ describe('userManagementService', () => {
     }
   })
 
-  it('lists only built-in admin and user roles in listAvailableRoles', async () => {
+  it('lists only built-in admin, editor, and user roles in listAvailableRoles', async () => {
     const { sqlite, db } = createTestAuthContext()
     try {
       const roleService = createRoleService(db)
@@ -192,7 +192,7 @@ describe('userManagementService', () => {
       const userService = createUserManagementService(db)
       const roles = await userService.listAvailableRoles()
 
-      expect(roles.map((r) => r.code)).toEqual(['admin', 'user'])
+      expect(roles.map((r) => r.code)).toEqual(['admin', 'editor', 'user'])
       expect(roles.every((r) => r.isSystem)).toBe(true)
     } finally {
       sqlite.close()
@@ -278,7 +278,7 @@ describe('userManagementService', () => {
         db,
         auth,
       })
-      expect(rolesResult.map((r) => r.code)).toEqual(['admin', 'user'])
+      expect(rolesResult.map((r) => r.code)).toEqual(['admin', 'editor', 'user'])
 
       await db
         .update(schema.user)
