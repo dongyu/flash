@@ -6,7 +6,6 @@ import {
   eq,
   inArray,
   isNull,
-  like,
   lte,
   or,
   sql,
@@ -15,6 +14,7 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
 import * as schema from '#/db/schema'
 import type { CmsEntryType } from '#/db/schema'
+import { buildCmsEntrySearchCondition } from '#/lib/cms-entry-query'
 import {
   CmsEntryError,
   hydrateCmsEntryRows,
@@ -154,15 +154,9 @@ export function createCmsPublicService(database: AppDatabase) {
       )
     }
 
-    if (query.search && query.search.trim().length > 0) {
-      const pattern = `%${query.search.trim()}%`
-      conditions.push(
-        or(
-          like(schema.cmsEntry.title, pattern),
-          like(schema.cmsEntry.slug, pattern),
-          like(schema.cmsEntry.excerpt, pattern),
-        ),
-      )
+    const searchCondition = buildCmsEntrySearchCondition(query.search)
+    if (searchCondition) {
+      conditions.push(searchCondition)
     }
 
     const whereClause = and(...conditions)

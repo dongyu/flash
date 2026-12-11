@@ -285,6 +285,21 @@ describe('cms entry service', () => {
             title: 'Published Post',
             slug: draft.slug,
             content: 'Updated body',
+            status: 'draft',
+          },
+          { db, auth },
+        ),
+      ).rejects.toThrow(AuthorizationError)
+
+      await expect(
+        updateCmsEntryWithAuth(
+          editorHeaders,
+          {
+            id: draft.id,
+            type: 'post',
+            title: 'Published Post',
+            slug: draft.slug,
+            content: 'Updated body',
             status: 'archived',
           },
           { db, auth },
@@ -305,6 +320,21 @@ describe('cms entry service', () => {
       )
       expect(archived.status).toBe('archived')
 
+      await expect(
+        updateCmsEntryWithAuth(
+          editorHeaders,
+          {
+            id: draft.id,
+            type: 'post',
+            title: 'Published Post',
+            slug: draft.slug,
+            content: 'Updated body',
+            status: 'draft',
+          },
+          { db, auth },
+        ),
+      ).rejects.toThrow(AuthorizationError)
+
       const fetched = await getCmsEntryWithAuth(
         editorHeaders,
         { id: draft.id },
@@ -319,8 +349,12 @@ describe('cms entry service', () => {
       )
       expect(listed.items).toHaveLength(1)
 
+      await expect(
+        deleteCmsEntryWithAuth(editorHeaders, { id: draft.id }, { db, auth }),
+      ).rejects.toThrow(AuthorizationError)
+
       const deleted = await deleteCmsEntryWithAuth(
-        editorHeaders,
+        adminHeaders,
         { id: draft.id },
         { db, auth },
       )

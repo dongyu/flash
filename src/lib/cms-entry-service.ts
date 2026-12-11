@@ -1,8 +1,9 @@
-import { and, count, desc, eq, inArray, like, ne, or } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, ne } from 'drizzle-orm'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
 import * as schema from '#/db/schema'
 import type { CmsEntryStatus, CmsEntryType } from '#/db/schema'
+import { buildCmsEntrySearchCondition } from '#/lib/cms-entry-query'
 import {
   DEFAULT_CMS_ENTRIES_PAGE_SIZE,
   createCmsEntryPayloadSchema,
@@ -382,15 +383,9 @@ export function createCmsEntryService(database: AppDatabase) {
       if (query.categoryId) {
         conditions.push(eq(schema.cmsEntry.categoryId, query.categoryId))
       }
-      if (query.search && query.search.trim().length > 0) {
-        const pattern = `%${query.search.trim()}%`
-        conditions.push(
-          or(
-            like(schema.cmsEntry.title, pattern),
-            like(schema.cmsEntry.slug, pattern),
-            like(schema.cmsEntry.excerpt, pattern),
-          ),
-        )
+      const searchCondition = buildCmsEntrySearchCondition(query.search)
+      if (searchCondition) {
+        conditions.push(searchCondition)
       }
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined

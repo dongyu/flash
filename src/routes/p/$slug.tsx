@@ -6,6 +6,10 @@ import { PublicLayout } from '#/components/cms/public-layout'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { buttonVariants } from '#/components/ui/button'
 import { getPublicEntryFn } from '#/lib/cms-public'
+import {
+  buildPublicEntryHead,
+  getPreviewStatusLabel,
+} from '#/lib/cms-public-head'
 import { parsePublicEntryPreviewSearch } from '#/lib/cms-public-validation'
 import { getPublicEntryLoaderDeps } from '#/routes/posts/$slug'
 import type { PublicEntryLoaderDeps } from '#/routes/posts/$slug'
@@ -31,41 +35,11 @@ export const Route = createFileRoute('/p/$slug')({
   validateSearch: (search) => parsePublicEntryPreviewSearch(search),
   loaderDeps: getPublicEntryLoaderDeps,
   loader: ({ params, deps }) => loadPublicPageDetail(params.slug, deps),
-  head: ({ loaderData }) => {
-    const entry = loaderData?.entry
-    if (!entry) {
-      return {
-        meta: [{ title: '页面未找到 · Flash' }],
-      }
-    }
-    const title = entry.metaTitle || entry.title
-    const description = entry.metaDescription || entry.excerpt || ''
-    return {
-      meta: [
-        { title },
-        ...(description ? [{ name: 'description', content: description }] : []),
-        ...(loaderData.isPreview
-          ? [{ name: 'robots', content: 'noindex, nofollow' }]
-          : []),
-      ],
-    }
-  },
+  head: ({ loaderData }) =>
+    buildPublicEntryHead(loaderData, '页面未找到 · Flash'),
   notFoundComponent: PublicPageNotFound,
   component: PublicStandalonePage,
 })
-
-function getPagePreviewStatusLabel(status: string): string {
-  switch (status) {
-    case 'draft':
-      return '草稿'
-    case 'archived':
-      return '已归档'
-    case 'published':
-      return '定时发布（未到发布时间）'
-    default:
-      return status
-  }
-}
 
 function PublicPageNotFound() {
   return (
@@ -97,7 +71,7 @@ function PublicStandalonePage() {
             <EyeIcon className="size-4" />
             <AlertTitle>预览模式</AlertTitle>
             <AlertDescription>
-              当前页面状态为「{getPagePreviewStatusLabel(entry.status)}
+              当前页面状态为「{getPreviewStatusLabel(entry.status)}
               」，仅拥有内容查看权限的登录用户可见。
             </AlertDescription>
           </Alert>

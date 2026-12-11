@@ -43,28 +43,41 @@ import type { CmsCategoryRecord, CmsTagRecord } from '#/lib/cms-taxonomy'
 import {
   categoryFormSchema,
   normalizeOptionalTaxonomyText,
-  tagFormSchema,
 } from '#/lib/cms-taxonomy-validation'
-import type {
-  CategoryFormValues,
-  TagFormValues,
-} from '#/lib/cms-taxonomy-validation'
+import type { CategoryFormValues } from '#/lib/cms-taxonomy-validation'
 import { getErrorMessage } from '#/lib/error-message'
 
-export interface CategoryFormDialogProps {
-  category: CmsCategoryRecord | null
+interface TaxonomyFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: () => Promise<void> | void
+  idPrefix: string
+  title: string
+  dialogDescription: string
+  namePlaceholder: string
+  slugPlaceholder: string
+  submitLabel: string
+  errorFallback: string
+  includeDescription?: boolean
+  initialValues: CategoryFormValues
+  onSubmitValues: (values: CategoryFormValues) => Promise<void>
 }
 
-export function CategoryFormDialog({
-  category,
+function TaxonomyFormDialog({
   open,
   onOpenChange,
   onSuccess,
-}: CategoryFormDialogProps) {
-  const isEditing = category !== null
+  idPrefix,
+  title,
+  dialogDescription,
+  namePlaceholder,
+  slugPlaceholder,
+  submitLabel,
+  errorFallback,
+  includeDescription = false,
+  initialValues,
+  onSubmitValues,
+}: TaxonomyFormDialogProps) {
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
@@ -76,23 +89,21 @@ export function CategoryFormDialog({
     resolver: zodResolver(categoryFormSchema),
     mode: 'onSubmit',
     reValidateMode: 'onChange',
-    defaultValues: {
-      name: '',
-      slug: '',
-      description: '',
-    },
+    defaultValues: initialValues,
   })
 
   useEffect(() => {
     if (open) {
       setServerError(null)
-      reset({
-        name: category?.name ?? '',
-        slug: category?.slug ?? '',
-        description: category?.description ?? '',
-      })
+      reset(initialValues)
     }
-  }, [category, open, reset])
+  }, [
+    initialValues.description,
+    initialValues.name,
+    initialValues.slug,
+    open,
+    reset,
+  ])
 
   async function onSubmit(values: CategoryFormValues) {
     if (isSubmitting) {
@@ -100,34 +111,12 @@ export function CategoryFormDialog({
     }
     setServerError(null)
 
-    const payload = {
-      name: values.name.trim(),
-      slug: normalizeOptionalTaxonomyText(values.slug),
-      description: normalizeOptionalTaxonomyText(values.description),
-    }
-
     try {
-      if (category) {
-        await updateCategoryFn({
-          data: {
-            id: category.id,
-            ...payload,
-          },
-        })
-      } else {
-        await createCategoryFn({
-          data: payload,
-        })
-      }
+      await onSubmitValues(values)
       await onSuccess()
       onOpenChange(false)
     } catch (error) {
-      setServerError(
-        getErrorMessage(
-          error,
-          isEditing ? '更新分类失败，请稍后重试' : '创建分类失败，请稍后重试',
-        ),
-      )
+      setServerError(getErrorMessage(error, errorFallback))
     }
   }
 
@@ -135,12 +124,8 @@ export function CategoryFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEditing ? '编辑分类' : '新建分类'}</DialogTitle>
-          <DialogDescription>
-            {isEditing
-              ? '修改分类名称、Slug 或描述信息。'
-              : '创建内容分类；留空 Slug 时将根据名称自动生成。'}
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{dialogDescription}</DialogDescription>
         </DialogHeader>
 
         <form
@@ -161,11 +146,11 @@ export function CategoryFormDialog({
               name="name"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="category-name">名称</FieldLabel>
+                  <FieldLabel htmlFor={`${idPrefix}-name`}>名称</FieldLabel>
                   <Input
                     {...field}
-                    id="category-name"
-                    placeholder="例如：技术专栏"
+                    id={`${idPrefix}-name`}
+                    placeholder={namePlaceholder}
                     aria-invalid={fieldState.invalid}
                     disabled={isSubmitting}
                   />
@@ -179,11 +164,11 @@ export function CategoryFormDialog({
               name="slug"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="category-slug">Slug</FieldLabel>
+                  <FieldLabel htmlFor={`${idPrefix}-slug`}>Slug</FieldLabel>
                   <Input
                     {...field}
-                    id="category-slug"
-                    placeholder="留空则自动生成，例如 tech-notes"
+                    id={`${idPrefix}-slug`}
+                    placeholder={slugPlaceholder}
                     aria-invalid={fieldState.invalid}
                     disabled={isSubmitting}
                   />
@@ -192,24 +177,28 @@ export function CategoryFormDialog({
               )}
             />
 
-            <Controller
-              control={control}
-              name="description"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="category-description">描述</FieldLabel>
-                  <Textarea
-                    {...field}
-                    id="category-description"
-                    rows={3}
-                    placeholder="可选，简要说明该分类涵盖的内容"
-                    aria-invalid={fieldState.invalid}
-                    disabled={isSubmitting}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
+            {includeDescription ? (
+              <Controller
+                control={control}
+                name="description"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor={`${idPrefix}-description`}>
+                      描述
+                    </FieldLabel>
+                    <Textarea
+                      {...field}
+                      id={`${idPrefix}-description`}
+                      rows={3}
+                      placeholder="可选，简要说明该分类涵盖的内容"
+                      aria-invalid={fieldState.invalid}
+                      disabled={isSubmitting}
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+            ) : null}
           </FieldGroup>
 
           <DialogFooter>
@@ -223,12 +212,74 @@ export function CategoryFormDialog({
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-              {isEditing ? '保存修改' : '创建分类'}
+              {submitLabel}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+export interface CategoryFormDialogProps {
+  category: CmsCategoryRecord | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSuccess: () => Promise<void> | void
+}
+
+export function CategoryFormDialog({
+  category,
+  open,
+  onOpenChange,
+  onSuccess,
+}: CategoryFormDialogProps) {
+  const isEditing = category !== null
+
+  return (
+    <TaxonomyFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onSuccess={onSuccess}
+      idPrefix="category"
+      title={isEditing ? '编辑分类' : '新建分类'}
+      dialogDescription={
+        isEditing
+          ? '修改分类名称、Slug 或描述信息。'
+          : '创建内容分类；留空 Slug 时将根据名称自动生成。'
+      }
+      namePlaceholder="例如：技术专栏"
+      slugPlaceholder="留空则自动生成，例如 tech-notes"
+      submitLabel={isEditing ? '保存修改' : '创建分类'}
+      errorFallback={
+        isEditing ? '更新分类失败，请稍后重试' : '创建分类失败，请稍后重试'
+      }
+      includeDescription
+      initialValues={{
+        name: category?.name ?? '',
+        slug: category?.slug ?? '',
+        description: category?.description ?? '',
+      }}
+      onSubmitValues={async (values) => {
+        const payload = {
+          name: values.name.trim(),
+          slug: normalizeOptionalTaxonomyText(values.slug),
+          description: normalizeOptionalTaxonomyText(values.description),
+        }
+        if (category) {
+          await updateCategoryFn({
+            data: {
+              id: category.id,
+              ...payload,
+            },
+          })
+        } else {
+          await createCategoryFn({
+            data: payload,
+          })
+        }
+      }}
+    />
   )
 }
 
@@ -246,148 +297,49 @@ export function TagFormDialog({
   onSuccess,
 }: TagFormDialogProps) {
   const isEditing = tag !== null
-  const [serverError, setServerError] = useState<string | null>(null)
-
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { isSubmitting },
-  } = useForm<TagFormValues>({
-    resolver: zodResolver(tagFormSchema),
-    mode: 'onSubmit',
-    reValidateMode: 'onChange',
-    defaultValues: {
-      name: '',
-      slug: '',
-    },
-  })
-
-  useEffect(() => {
-    if (open) {
-      setServerError(null)
-      reset({
-        name: tag?.name ?? '',
-        slug: tag?.slug ?? '',
-      })
-    }
-  }, [open, reset, tag])
-
-  async function onSubmit(values: TagFormValues) {
-    if (isSubmitting) {
-      return
-    }
-    setServerError(null)
-
-    const payload = {
-      name: values.name.trim(),
-      slug: normalizeOptionalTaxonomyText(values.slug),
-    }
-
-    try {
-      if (tag) {
-        await updateTagFn({
-          data: {
-            id: tag.id,
-            ...payload,
-          },
-        })
-      } else {
-        await createTagFn({
-          data: payload,
-        })
-      }
-      await onSuccess()
-      onOpenChange(false)
-    } catch (error) {
-      setServerError(
-        getErrorMessage(
-          error,
-          isEditing ? '更新标签失败，请稍后重试' : '创建标签失败，请稍后重试',
-        ),
-      )
-    }
-  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEditing ? '编辑标签' : '新建标签'}</DialogTitle>
-          <DialogDescription>
-            {isEditing
-              ? '修改标签名称或 Slug。'
-              : '创建内容标签；留空 Slug 时将根据名称自动生成。'}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          onSubmit={handleSubmit(onSubmit)}
-          className="space-y-4"
-          noValidate
-        >
-          {serverError ? (
-            <Alert variant="destructive">
-              <AlertCircleIcon />
-              <AlertDescription>{serverError}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <FieldGroup>
-            <Controller
-              control={control}
-              name="name"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="tag-name">名称</FieldLabel>
-                  <Input
-                    {...field}
-                    id="tag-name"
-                    placeholder="例如：TypeScript"
-                    aria-invalid={fieldState.invalid}
-                    disabled={isSubmitting}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="slug"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="tag-slug">Slug</FieldLabel>
-                  <Input
-                    {...field}
-                    id="tag-slug"
-                    placeholder="留空则自动生成，例如 typescript"
-                    aria-invalid={fieldState.invalid}
-                    disabled={isSubmitting}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-          </FieldGroup>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-            >
-              取消
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-              {isEditing ? '保存修改' : '创建标签'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <TaxonomyFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onSuccess={onSuccess}
+      idPrefix="tag"
+      title={isEditing ? '编辑标签' : '新建标签'}
+      dialogDescription={
+        isEditing
+          ? '修改标签名称或 Slug。'
+          : '创建内容标签；留空 Slug 时将根据名称自动生成。'
+      }
+      namePlaceholder="例如：TypeScript"
+      slugPlaceholder="留空则自动生成，例如 typescript"
+      submitLabel={isEditing ? '保存修改' : '创建标签'}
+      errorFallback={
+        isEditing ? '更新标签失败，请稍后重试' : '创建标签失败，请稍后重试'
+      }
+      initialValues={{
+        name: tag?.name ?? '',
+        slug: tag?.slug ?? '',
+        description: '',
+      }}
+      onSubmitValues={async (values) => {
+        const payload = {
+          name: values.name.trim(),
+          slug: normalizeOptionalTaxonomyText(values.slug),
+        }
+        if (tag) {
+          await updateTagFn({
+            data: {
+              id: tag.id,
+              ...payload,
+            },
+          })
+        } else {
+          await createTagFn({
+            data: payload,
+          })
+        }
+      }}
+    />
   )
 }
 

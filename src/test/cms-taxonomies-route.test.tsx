@@ -256,7 +256,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
     expect(screen.getByText('CMS')).toBeInTheDocument()
     expect(screen.getByText('技术专栏')).toBeInTheDocument()
 
-    // Create category with Zod validation check first
     await user.click(screen.getByRole('button', { name: /新建分类/ }))
     const createDialog = await screen.findByRole('dialog')
     await user.click(within(createDialog).getByRole('button', { name: '创建分类' }))
@@ -276,7 +275,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
       })
     })
 
-    // Switch to Tags tab and create a tag
     await user.click(screen.getByRole('tab', { name: /标签/ }))
     expect(await screen.findByText('TypeScript')).toBeInTheDocument()
 
@@ -294,7 +292,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
       })
     })
 
-    // Edit tag
     await user.click(screen.getByRole('button', { name: '编辑标签 TypeScript' }))
     const editTagDialog = await screen.findByRole('dialog')
     const tagNameInput = within(editTagDialog).getByLabelText('名称')
@@ -312,7 +309,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
       })
     })
 
-    // Delete tag
     await user.click(screen.getByRole('button', { name: '删除标签 TypeScript' }))
     const deleteDialog = await screen.findByRole('alertdialog')
     await user.click(within(deleteDialog).getByRole('button', { name: '确认删除' }))
@@ -323,7 +319,6 @@ describe('/cms/taxonomies route and CMS sidebar group', () => {
       })
     })
 
-    // Switch back to Categories tab and edit/delete category
     await user.click(screen.getByRole('tab', { name: /分类/ }))
     await user.click(screen.getByRole('button', { name: '编辑分类 技术专栏' }))
     const editCatDialog = await screen.findByRole('dialog')

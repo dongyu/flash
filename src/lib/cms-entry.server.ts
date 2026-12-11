@@ -83,28 +83,26 @@ export async function updateCmsEntryWithAuth(
     deps?.auth,
   )
   const service = buildService(deps)
+  const existing = await service.getEntryById(input.id)
+  const targetStatus = input.status ?? existing.status
 
-  if (input.status === 'published' || input.status === 'archived') {
-    if (input.status === 'archived') {
+  if (
+    targetStatus === 'archived' ||
+    ((existing.status === 'published' || existing.status === 'archived') &&
+      targetStatus !== existing.status) ||
+    (targetStatus === 'published' && existing.status !== 'published')
+  ) {
+    requirePermission(session, PERMISSIONS.CMS_PUBLISH)
+  } else if (existing.status === 'published' && targetStatus === 'published') {
+    const nextPublishedAt = normalizeTimestampForComparison(input.publishedAt)
+    const currentPublishedAt = normalizeTimestampForComparison(
+      existing.publishedAt,
+    )
+    if (
+      input.publishedAt !== undefined &&
+      nextPublishedAt !== currentPublishedAt
+    ) {
       requirePermission(session, PERMISSIONS.CMS_PUBLISH)
-    } else {
-      const existing = await service.getEntryById(input.id)
-      if (existing.status !== 'published') {
-        requirePermission(session, PERMISSIONS.CMS_PUBLISH)
-      } else {
-        const nextPublishedAt = normalizeTimestampForComparison(
-          input.publishedAt,
-        )
-        const currentPublishedAt = normalizeTimestampForComparison(
-          existing.publishedAt,
-        )
-        if (
-          input.publishedAt !== undefined &&
-          nextPublishedAt !== currentPublishedAt
-        ) {
-          requirePermission(session, PERMISSIONS.CMS_PUBLISH)
-        }
-      }
     }
   }
 
@@ -116,6 +114,6 @@ export async function deleteCmsEntryWithAuth(
   input: DeleteCmsEntryInput,
   deps?: CmsEntryServerDeps,
 ): Promise<DeleteCmsEntryResult> {
-  await requireAuthorizedSession(headers, PERMISSIONS.CMS_WRITE, deps?.auth)
+  await requireAuthorizedSession(headers, PERMISSIONS.CMS_PUBLISH, deps?.auth)
   return buildService(deps).deleteEntry(input)
 }

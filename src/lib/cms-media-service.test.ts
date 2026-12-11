@@ -228,14 +228,18 @@ describe('cms-media-service', () => {
         status: 409,
         referenceCount: 1,
       })
-      await expect(service.deleteMediaAsset(coverAsset.id)).rejects.toThrow(/1/)
+      await expect(service.deleteMediaAsset(coverAsset.id)).rejects.toThrow(
+        /Post with cover/,
+      )
 
       await expect(service.deleteMediaAsset(inlineAsset.id)).rejects.toMatchObject({
         code: 'CONFLICT',
         status: 409,
         referenceCount: 2,
       })
-      await expect(service.deleteMediaAsset(inlineAsset.id)).rejects.toThrow(/2/)
+      await expect(service.deleteMediaAsset(inlineAsset.id)).rejects.toThrow(
+        /Post with inline URL.*Page with storageKey/,
+      )
 
       expect(deleteStorageObject).not.toHaveBeenCalled()
 

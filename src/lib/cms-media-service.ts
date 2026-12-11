@@ -334,8 +334,16 @@ export function createCmsMediaService(
 
       if (referencingMap.size > 0) {
         const referencingEntries = Array.from(referencingMap.values())
+        const previewTitles = referencingEntries
+          .slice(0, 3)
+          .map((entry) => `「${entry.title}」`)
+          .join('、')
+        const suffix =
+          referencingEntries.length > 3
+            ? ` 等 ${referencingEntries.length} 篇`
+            : ''
         throw new CmsMediaError(
-          `该媒体资源正被 ${referencingEntries.length} 篇内容引用，无法删除`,
+          `该媒体资源正被 ${referencingEntries.length} 篇内容引用（${previewTitles}${suffix}），无法删除`,
           'CONFLICT',
           409,
           {

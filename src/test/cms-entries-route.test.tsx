@@ -429,4 +429,30 @@ describe('cms entries routes', () => {
       })
     })
   })
+
+  it('hides delete action on /cms/entries for editor without cms:publish', async () => {
+    getServerSessionMock.mockResolvedValue({
+      user: {
+        id: 'user-2',
+        name: 'Editor',
+        email: 'editor@example.com',
+        username: 'editor',
+        role: { id: 'role_editor', code: 'editor', name: '内容编辑' },
+        permissions: [
+          PERMISSIONS.CMS_READ,
+          PERMISSIONS.CMS_WRITE,
+          PERMISSIONS.CMS_MEDIA,
+        ],
+      },
+    })
+
+    const router = createEntriesTestRouter('/cms/entries')
+    render(<RouterProvider router={router} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('First Post')).toBeInTheDocument()
+    })
+
+    expect(screen.queryByRole('button', { name: /删除/ })).not.toBeInTheDocument()
+  })
 })
