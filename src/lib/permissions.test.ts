@@ -20,6 +20,10 @@ describe('PERMISSIONS catalog and RBAC guards', () => {
       USER_MANAGE: 'user:manage',
       ROLE_READ: 'role:read',
       ROLE_MANAGE: 'role:manage',
+      CMS_READ: 'cms:read',
+      CMS_WRITE: 'cms:write',
+      CMS_PUBLISH: 'cms:publish',
+      CMS_MEDIA: 'cms:media',
     })
 
     expect(ALL_PERMISSIONS).toEqual([
@@ -28,6 +32,10 @@ describe('PERMISSIONS catalog and RBAC guards', () => {
       'user:manage',
       'role:read',
       'role:manage',
+      'cms:read',
+      'cms:write',
+      'cms:publish',
+      'cms:media',
     ])
 
     for (const permission of ALL_PERMISSIONS) {
@@ -38,15 +46,27 @@ describe('PERMISSIONS catalog and RBAC guards', () => {
 
     expect(SYSTEM_ROLE_CODES).toEqual({
       ADMIN: 'admin',
+      EDITOR: 'editor',
       USER: 'user',
     })
 
     expect(SYSTEM_ROLE_DEFINITIONS.admin.isSystem).toBe(true)
     expect(SYSTEM_ROLE_DEFINITIONS.admin.permissions).toEqual(ALL_PERMISSIONS)
+    expect(SYSTEM_ROLE_DEFINITIONS.editor.isSystem).toBe(true)
+    expect(SYSTEM_ROLE_DEFINITIONS.editor.permissions).toEqual([
+      'cms:read',
+      'cms:write',
+      'cms:media',
+    ])
+    expect(SYSTEM_ROLE_DEFINITIONS.editor.permissions).not.toContain(
+      'cms:publish',
+    )
     expect(SYSTEM_ROLE_DEFINITIONS.user.isSystem).toBe(true)
     expect(SYSTEM_ROLE_DEFINITIONS.user.permissions).toEqual(['account:manage'])
 
     expect(isValidPermission('user:manage')).toBe(true)
+    expect(isValidPermission('cms:read')).toBe(true)
+    expect(isValidPermission('cms:publish')).toBe(true)
     expect(isValidPermission('unknown:perm')).toBe(false)
   })
 

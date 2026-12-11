@@ -2,12 +2,14 @@ import { sql } from 'drizzle-orm'
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 
 export type UserStatus = 'active' | 'disabled'
+export type CmsEntryStatus = 'draft' | 'published' | 'archived'
 
 export const todos = sqliteTable('todos', {
   id: integer({ mode: 'number' }).primaryKey({
@@ -144,4 +146,99 @@ export const verification = sqliteTable(
       .notNull(),
   },
   (table) => [index('verification_identifier_idx').on(table.identifier)],
+)
+
+export const cmsCategory = sqliteTable('cms_category', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => new Date())
+    .notNull(),
+})
+
+export const cmsTag = sqliteTable('cms_tag', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .$onUpdate(() => new Date())
+    .notNull(),
+})
+
+export const mediaAsset = sqliteTable(
+  'media_asset',
+  {
+    id: text('id').primaryKey(),
+    storageKey: text('storage_key').notNull().unique(),
+    url: text('url').notNull(),
+    filename: text('filename').notNull(),
+    mimeType: text('mime_type').notNull(),
+    size: integer('size').notNull(),
+    alt: text('alt'),
+    uploadedById: text('uploaded_by_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index('media_asset_uploadedById_idx').on(table.uploadedById),
+    index('media_asset_createdAt_idx').on(table.createdAt),
+  ],
+)
+
+export const cmsEntry = sqliteTable(
+  'cms_entry',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    content: text('content').default('').notNull(),
+    status: text('status').$type<CmsEntryStatus>().default('draft').notNull(),
+    categoryId: text('category_id').references(() => cmsCategory.id, {
+      onDelete: 'set null',
+    }),
+    authorId: text('author_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('cms_entry_status_idx').on(table.status),
+    index('cms_entry_categoryId_idx').on(table.categoryId),
+    index('cms_entry_authorId_idx').on(table.authorId),
+  ],
+)
+
+export const cmsEntryTag = sqliteTable(
+  'cms_entry_tag',
+  {
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => cmsEntry.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => cmsTag.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entryId, table.tagId] }),
+    index('cms_entry_tag_tagId_idx').on(table.tagId),
+  ],
 )
