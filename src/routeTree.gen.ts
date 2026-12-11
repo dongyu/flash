@@ -14,8 +14,10 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as ApiUploadRouteImport } from './routes/api/upload'
+import { Route as AuthenticatedCmsMediaRouteImport } from './routes/_authenticated/cms/media'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCmsMediaRouteImport } from './routes/api/cms/media'
 import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
 import { Route as ApiStoragePresignRouteImport } from './routes/api/storage/presign'
 import { Route as ApiUsersExportRouteImport } from './routes/api/users/export'
@@ -45,6 +47,11 @@ const ApiUploadRoute = ApiUploadRouteImport.update({
   path: '/api/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedCmsMediaRoute = AuthenticatedCmsMediaRouteImport.update({
+  id: '/cms/media',
+  path: '/cms/media',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSettingsAccountRoute =
   AuthenticatedSettingsAccountRouteImport.update({
     id: '/settings/account',
@@ -54,6 +61,11 @@ const AuthenticatedSettingsAccountRoute =
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCmsMediaRoute = ApiCmsMediaRouteImport.update({
+  id: '/api/cms/media',
+  path: '/api/cms/media',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFilesSplatRoute = ApiFilesSplatRouteImport.update({
@@ -83,8 +95,10 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
+  '/cms/media': typeof AuthenticatedCmsMediaRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cms/media': typeof ApiCmsMediaRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
   '/api/users/export': typeof ApiUsersExportRoute
@@ -95,8 +109,10 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
   '/': typeof AuthenticatedIndexRoute
+  '/cms/media': typeof AuthenticatedCmsMediaRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cms/media': typeof ApiCmsMediaRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
   '/api/users/export': typeof ApiUsersExportRoute
@@ -109,8 +125,10 @@ export interface FileRoutesById {
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/cms/media': typeof AuthenticatedCmsMediaRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cms/media': typeof ApiCmsMediaRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/storage/presign': typeof ApiStoragePresignRoute
   '/api/users/export': typeof ApiUsersExportRoute
@@ -123,8 +141,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/users'
     | '/api/upload'
+    | '/cms/media'
     | '/settings/account'
     | '/api/auth/$'
+    | '/api/cms/media'
     | '/api/files/$'
     | '/api/storage/presign'
     | '/api/users/export'
@@ -135,8 +155,10 @@ export interface FileRouteTypes {
     | '/users'
     | '/api/upload'
     | '/'
+    | '/cms/media'
     | '/settings/account'
     | '/api/auth/$'
+    | '/api/cms/media'
     | '/api/files/$'
     | '/api/storage/presign'
     | '/api/users/export'
@@ -148,8 +170,10 @@ export interface FileRouteTypes {
     | '/_authenticated/users'
     | '/api/upload'
     | '/_authenticated/'
+    | '/_authenticated/cms/media'
     | '/_authenticated/settings/account'
     | '/api/auth/$'
+    | '/api/cms/media'
     | '/api/files/$'
     | '/api/storage/presign'
     | '/api/users/export'
@@ -161,6 +185,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ApiUploadRoute: typeof ApiUploadRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCmsMediaRoute: typeof ApiCmsMediaRoute
   ApiFilesSplatRoute: typeof ApiFilesSplatRoute
   ApiStoragePresignRoute: typeof ApiStoragePresignRoute
   ApiUsersExportRoute: typeof ApiUsersExportRoute
@@ -204,6 +229,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/cms/media': {
+      id: '/_authenticated/cms/media'
+      path: '/cms/media'
+      fullPath: '/cms/media'
+      preLoaderRoute: typeof AuthenticatedCmsMediaRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings/account': {
       id: '/_authenticated/settings/account'
       path: '/settings/account'
@@ -216,6 +248,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cms/media': {
+      id: '/api/cms/media'
+      path: '/api/cms/media'
+      fullPath: '/api/cms/media'
+      preLoaderRoute: typeof ApiCmsMediaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/$': {
@@ -252,12 +291,14 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedCmsMediaRoute: typeof AuthenticatedCmsMediaRoute
   AuthenticatedSettingsAccountRoute: typeof AuthenticatedSettingsAccountRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedCmsMediaRoute: AuthenticatedCmsMediaRoute,
   AuthenticatedSettingsAccountRoute: AuthenticatedSettingsAccountRoute,
 }
 
@@ -270,6 +311,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ApiUploadRoute: ApiUploadRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCmsMediaRoute: ApiCmsMediaRoute,
   ApiFilesSplatRoute: ApiFilesSplatRoute,
   ApiStoragePresignRoute: ApiStoragePresignRoute,
   ApiUsersExportRoute: ApiUsersExportRoute,
