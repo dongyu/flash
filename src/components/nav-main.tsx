@@ -106,13 +106,19 @@ function CollapsibleNavItem({
   )
 }
 
-export function NavMain({ items }: { items: Array<NavMainItem> }) {
+export function NavMain({
+  items,
+  label = '导航',
+}: {
+  items: Array<NavMainItem>
+  label?: string
+}) {
   const { setOpenMobile } = useSidebar()
   const pathname = useLocation({ select: (location) => location.pathname })
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>导航</SidebarGroupLabel>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => {
           if (item.items && item.items.length > 0) {

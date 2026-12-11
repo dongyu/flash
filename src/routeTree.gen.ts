@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as ApiUploadRouteImport } from './routes/api/upload'
+import { Route as AuthenticatedCmsTaxonomiesRouteImport } from './routes/_authenticated/cms/taxonomies'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
@@ -45,6 +46,12 @@ const ApiUploadRoute = ApiUploadRouteImport.update({
   path: '/api/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedCmsTaxonomiesRoute =
+  AuthenticatedCmsTaxonomiesRouteImport.update({
+    id: '/cms/taxonomies',
+    path: '/cms/taxonomies',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedSettingsAccountRoute =
   AuthenticatedSettingsAccountRouteImport.update({
     id: '/settings/account',
@@ -83,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
+  '/cms/taxonomies': typeof AuthenticatedCmsTaxonomiesRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
@@ -95,6 +103,7 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
   '/': typeof AuthenticatedIndexRoute
+  '/cms/taxonomies': typeof AuthenticatedCmsTaxonomiesRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
@@ -109,6 +118,7 @@ export interface FileRoutesById {
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/cms/taxonomies': typeof AuthenticatedCmsTaxonomiesRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/users'
     | '/api/upload'
+    | '/cms/taxonomies'
     | '/settings/account'
     | '/api/auth/$'
     | '/api/files/$'
@@ -135,6 +146,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/api/upload'
     | '/'
+    | '/cms/taxonomies'
     | '/settings/account'
     | '/api/auth/$'
     | '/api/files/$'
@@ -148,6 +160,7 @@ export interface FileRouteTypes {
     | '/_authenticated/users'
     | '/api/upload'
     | '/_authenticated/'
+    | '/_authenticated/cms/taxonomies'
     | '/_authenticated/settings/account'
     | '/api/auth/$'
     | '/api/files/$'
@@ -204,6 +217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/cms/taxonomies': {
+      id: '/_authenticated/cms/taxonomies'
+      path: '/cms/taxonomies'
+      fullPath: '/cms/taxonomies'
+      preLoaderRoute: typeof AuthenticatedCmsTaxonomiesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/settings/account': {
       id: '/_authenticated/settings/account'
       path: '/settings/account'
@@ -252,12 +272,14 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedCmsTaxonomiesRoute: typeof AuthenticatedCmsTaxonomiesRoute
   AuthenticatedSettingsAccountRoute: typeof AuthenticatedSettingsAccountRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedCmsTaxonomiesRoute: AuthenticatedCmsTaxonomiesRoute,
   AuthenticatedSettingsAccountRoute: AuthenticatedSettingsAccountRoute,
 }
 
