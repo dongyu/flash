@@ -179,7 +179,7 @@ function PublicPostsIndexPage() {
                 <Input
                   {...field}
                   aria-label="搜索文章"
-                  placeholder="搜索标题或摘要..."
+                  placeholder="搜索标题..."
                   className="pl-9"
                 />
               </div>
@@ -280,89 +280,65 @@ function PublicPostsIndexPage() {
         ) : (
           <div className="space-y-6">
             {postsResult.items.map((post) => {
-              const displayDate = formatPublicDate(
-                post.publishedAt ?? post.createdAt,
-              )
+              const displayDate = formatPublicDate(post.updatedAt)
               return (
                 <article
                   key={post.id}
                   className="group overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20"
                 >
-                  <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-                    <div className="flex flex-col justify-between p-6">
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          {post.category ? (
-                            <Link
-                              to="/posts"
-                              search={{ category: post.category.slug }}
-                            >
-                              <Badge variant="secondary">
-                                {post.category.name}
-                              </Badge>
-                            </Link>
-                          ) : null}
-                          {displayDate ? (
-                            <span className="inline-flex items-center gap-1">
-                              <CalendarIcon className="size-3.5" />
-                              {displayDate}
-                            </span>
-                          ) : null}
-                          {post.author ? (
-                            <span className="inline-flex items-center gap-1">
-                              <UserIcon className="size-3.5" />
-                              {post.author.name}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <h2 className="text-xl font-semibold tracking-tight">
+                  <div className="flex flex-col justify-between p-6">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {post.category ? (
                           <Link
-                            to="/posts/$slug"
-                            params={{ slug: post.slug }}
-                            className="hover:underline"
+                            to="/posts"
+                            search={{ category: post.category.slug }}
                           >
-                            {post.title}
+                            <Badge variant="secondary">
+                              {post.category.name}
+                            </Badge>
                           </Link>
-                        </h2>
-
-                        {post.excerpt ? (
-                          <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                            {post.excerpt}
-                          </p>
+                        ) : null}
+                        {displayDate ? (
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarIcon className="size-3.5" />
+                            {displayDate}
+                          </span>
+                        ) : null}
+                        {post.author ? (
+                          <span className="inline-flex items-center gap-1">
+                            <UserIcon className="size-3.5" />
+                            {post.author.name}
+                          </span>
                         ) : null}
                       </div>
 
-                      {post.tags.length > 0 ? (
-                        <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                          <TagIcon className="size-3.5 text-muted-foreground" />
-                          {post.tags.map((tag) => (
-                            <Link
-                              key={tag.id}
-                              to="/posts"
-                              search={{ tag: tag.slug }}
-                            >
-                              <Badge variant="outline" className="text-xs">
-                                #{tag.name}
-                              </Badge>
-                            </Link>
-                          ))}
-                        </div>
-                      ) : null}
+                      <h2 className="text-xl font-semibold tracking-tight">
+                        <Link
+                          to="/posts/$id"
+                          params={{ id: post.id }}
+                          className="hover:underline"
+                        >
+                          {post.title}
+                        </Link>
+                      </h2>
                     </div>
 
-                    {post.coverAsset ? (
-                      <Link
-                        to="/posts/$slug"
-                        params={{ slug: post.slug }}
-                        className="block sm:w-56"
-                      >
-                        <img
-                          src={post.coverAsset.url}
-                          alt={post.coverAsset.alt ?? post.title}
-                          className="h-48 w-full object-cover sm:h-full"
-                        />
-                      </Link>
+                    {post.tags.length > 0 ? (
+                      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                        <TagIcon className="size-3.5 text-muted-foreground" />
+                        {post.tags.map((tag) => (
+                          <Link
+                            key={tag.id}
+                            to="/posts"
+                            search={{ tag: tag.slug }}
+                          >
+                            <Badge variant="outline" className="text-xs">
+                              #{tag.name}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
                     ) : null}
                   </div>
                 </article>

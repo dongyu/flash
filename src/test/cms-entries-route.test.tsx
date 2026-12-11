@@ -10,35 +10,32 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PERMISSIONS } from '#/lib/permissions'
 import type { CmsEntryRecord, ListCmsEntriesResult } from '#/lib/cms-entry'
 import type { ListMediaAssetsResult, MediaAssetItem } from '#/lib/cms-media'
 import type { CmsCategoryRecord, CmsTagRecord } from '#/lib/cms-taxonomy'
-import { parseCmsEntriesSearch } from '#/lib/cms-entry-validation'
-import { PERMISSIONS } from '#/lib/permissions'
 import { Route as AuthenticatedFileRoute } from '#/routes/_authenticated'
 import {
-  Route as CmsEntryEditFileRoute,
-  loadEditCmsEntryData,
-} from '#/routes/_authenticated/cms/entries/$entryId'
-import {
-  Route as CmsEntriesIndexFileRoute,
+  Route as CmsEntriesFileRoute,
   ensureCmsReadAccess,
-  getEntriesLoaderDeps,
-  loadCmsEntriesData,
+  getCmsEntriesLoaderDeps,
+  loadCmsEntriesRouteData,
 } from '#/routes/_authenticated/cms/entries/index'
 import {
   Route as CmsEntryNewFileRoute,
   ensureCmsWriteAccess,
   loadNewCmsEntryData,
 } from '#/routes/_authenticated/cms/entries/new'
-import { Route as HomeOverviewFileRoute } from '#/routes/_authenticated/index'
-import { Route as LoginFileRoute } from '#/routes/login'
+import {
+  Route as CmsEntryEditFileRoute,
+  loadEditCmsEntryData,
+} from '#/routes/_authenticated/cms/entries/$entryId'
+import { parseCmsEntriesSearch } from '#/lib/cms-entry-validation'
 
 const {
   getServerSessionMock,
   getSidebarDefaultOpenMock,
   signOutMock,
-  signInUsernameMock,
   listCmsEntriesFnMock,
   getCmsEntryFnMock,
   createCmsEntryFnMock,
@@ -46,12 +43,13 @@ const {
   deleteCmsEntryFnMock,
   listCategoriesFnMock,
   listTagsFnMock,
+  createCategoryFnMock,
+  createTagFnMock,
   listMediaAssetsFnMock,
 } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
   getSidebarDefaultOpenMock: vi.fn(),
   signOutMock: vi.fn(),
-  signInUsernameMock: vi.fn(),
   listCmsEntriesFnMock: vi.fn(),
   getCmsEntryFnMock: vi.fn(),
   createCmsEntryFnMock: vi.fn(),
@@ -59,6 +57,8 @@ const {
   deleteCmsEntryFnMock: vi.fn(),
   listCategoriesFnMock: vi.fn(),
   listTagsFnMock: vi.fn(),
+  createCategoryFnMock: vi.fn(),
+  createTagFnMock: vi.fn(),
   listMediaAssetsFnMock: vi.fn(),
 }))
 
@@ -73,9 +73,6 @@ vi.mock('#/lib/sidebar-state', () => ({
 vi.mock('#/lib/auth-client', () => ({
   authClient: {
     signOut: signOutMock,
-    signIn: {
-      username: signInUsernameMock,
-    },
   },
 }))
 
@@ -90,6 +87,12 @@ vi.mock('#/lib/cms-entry', () => ({
 vi.mock('#/lib/cms-taxonomy', () => ({
   listCategoriesFn: listCategoriesFnMock,
   listTagsFn: listTagsFnMock,
+  createCategoryFn: createCategoryFnMock,
+  createTagFn: createTagFnMock,
+  updateCategoryFn: vi.fn(),
+  updateTagFn: vi.fn(),
+  deleteCategoryFn: vi.fn(),
+  deleteTagFn: vi.fn(),
 }))
 
 vi.mock('#/lib/cms-media', () => ({
@@ -99,9 +102,15 @@ vi.mock('#/lib/cms-media', () => ({
 
 const originalMatchMedia = window.matchMedia
 
-function createEntriesTestRouter(initialEntry = '/cms/entries') {
+function createEntriesTestRouter(initialPath: string) {
   const rootRoute = createRootRoute({
     component: () => <Outlet />,
+  })
+
+  const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: () => <div>Login Page</div>,
   })
 
   const authenticatedRoute = createRoute({
@@ -112,30 +121,27 @@ function createEntriesTestRouter(initialEntry = '/cms/entries') {
     component: AuthenticatedFileRoute.options.component,
   })
 
-  const indexRoute = createRoute({
+  const homeRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
     path: '/',
-    staticData: HomeOverviewFileRoute.options.staticData,
-    component: HomeOverviewFileRoute.options.component,
+    component: () => <div>Overview Page</div>,
   })
 
   const entriesIndexRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
-    path: '/cms/entries',
-    staticData: CmsEntriesIndexFileRoute.options.staticData,
-    validateSearch: (raw) => parseCmsEntriesSearch(raw),
-    loaderDeps: ({ search }) => getEntriesLoaderDeps({ search }),
+    path: '/cms/entries/',
+    validateSearch: (search) => parseCmsEntriesSearch(search),
+    loaderDeps: getCmsEntriesLoaderDeps,
     beforeLoad: ({ context }) => {
       ensureCmsReadAccess(context.user)
     },
-    loader: ({ deps }) => loadCmsEntriesData(deps),
-    component: CmsEntriesIndexFileRoute.options.component,
+    loader: ({ deps }) => loadCmsEntriesRouteData(deps),
+    component: CmsEntriesFileRoute.options.component,
   })
 
   const entriesNewRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
     path: '/cms/entries/new',
-    staticData: CmsEntryNewFileRoute.options.staticData,
     beforeLoad: ({ context }) => {
       ensureCmsWriteAccess(context.user)
     },
@@ -146,7 +152,6 @@ function createEntriesTestRouter(initialEntry = '/cms/entries') {
   const entriesEditRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
     path: '/cms/entries/$entryId',
-    staticData: CmsEntryEditFileRoute.options.staticData,
     beforeLoad: ({ context }) => {
       ensureCmsReadAccess(context.user)
     },
@@ -154,17 +159,10 @@ function createEntriesTestRouter(initialEntry = '/cms/entries') {
     component: CmsEntryEditFileRoute.options.component,
   })
 
-  const loginRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/login',
-    beforeLoad: LoginFileRoute.options.beforeLoad,
-    component: LoginFileRoute.options.component,
-  })
-
   const routeTree = rootRoute.addChildren([
     loginRoute,
     authenticatedRoute.addChildren([
-      indexRoute,
+      homeRoute,
       entriesIndexRoute,
       entriesNewRoute,
       entriesEditRoute,
@@ -173,20 +171,18 @@ function createEntriesTestRouter(initialEntry = '/cms/entries') {
 
   return createRouter({
     routeTree,
-    history: createMemoryHistory({
-      initialEntries: [initialEntry],
-    }),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
   })
 }
 
 const sampleCategories: Array<CmsCategoryRecord> = [
   {
     id: 'cat-1',
-    name: '工程实践',
+    name: 'Engineering',
     slug: 'engineering',
     description: null,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ]
 
@@ -195,45 +191,10 @@ const sampleTags: Array<CmsTagRecord> = [
     id: 'tag-1',
     name: 'TypeScript',
     slug: 'typescript',
-    createdAt: '2026-12-01T00:00:00.000Z',
-    updatedAt: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ]
-
-const sampleEntry: CmsEntryRecord = {
-  id: 'entry-1',
-  type: 'post',
-  title: 'First Post',
-  slug: 'first-post',
-  excerpt: 'Summary',
-  content: '# Hello World',
-  status: 'draft',
-  publishedAt: null,
-  categoryId: 'cat-1',
-  category: { id: 'cat-1', name: '工程实践', slug: 'engineering' },
-  tags: [{ id: 'tag-1', name: 'TypeScript', slug: 'typescript' }],
-  coverAssetId: null,
-  coverAsset: null,
-  authorId: 'user-1',
-  author: { id: 'user-1', name: 'Editor' },
-  metaTitle: 'Meta Title',
-  metaDescription: 'Meta Desc',
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-}
-
-const samplePageEntry: CmsEntryRecord = {
-  ...sampleEntry,
-  id: 'entry-2',
-  type: 'page',
-  title: 'About Page',
-  slug: 'about',
-  status: 'published',
-  publishedAt: '2026-12-02T00:00:00.000Z',
-  categoryId: null,
-  category: null,
-  tags: [],
-}
 
 const sampleAsset: MediaAssetItem = {
   id: 'asset-1',
@@ -244,11 +205,25 @@ const sampleAsset: MediaAssetItem = {
   size: 2048,
   alt: 'Hero Image',
   uploadedById: 'user-1',
-  createdAt: '2026-12-01T00:00:00.000Z',
+  createdAt: '2026-01-01T00:00:00.000Z',
+}
+
+const sampleEntry: CmsEntryRecord = {
+  id: 'entry-1',
+  title: 'First Post',
+  content: '<p>Hello world</p>',
+  status: 'draft',
+  categoryId: 'cat-1',
+  category: { id: 'cat-1', name: 'Engineering', slug: 'engineering' },
+  tags: [{ id: 'tag-1', name: 'TypeScript', slug: 'typescript' }],
+  authorId: 'user-1',
+  author: { id: 'user-1', name: 'Admin' },
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
 }
 
 function makeListResult(
-  items: Array<CmsEntryRecord> = [sampleEntry, samplePageEntry],
+  items: Array<CmsEntryRecord> = [sampleEntry],
 ): ListCmsEntriesResult {
   return {
     items,
@@ -309,7 +284,7 @@ describe('cms entries routes', () => {
     ).toThrow()
   })
 
-  it('renders /cms/entries list, sidebar item, preview links, URL filter sync, and delete confirmation', async () => {
+  it('renders /cms/entries list, collapsible CMS sidebar, URL filter sync, and delete confirmation', async () => {
     getServerSessionMock.mockResolvedValue({
       user: {
         id: 'user-1',
@@ -334,12 +309,13 @@ describe('cms entries routes', () => {
       expect(screen.getByText('First Post')).toBeInTheDocument()
     })
 
+    expect(screen.getByText('CMS 管理')).toBeInTheDocument()
     const entryNavLinks = screen.getAllByRole('link', { name: /内容管理/ })
     expect(entryNavLinks[0]).toHaveAttribute('href', '/cms/entries')
     expect(screen.queryByRole('link', { name: /查看博客/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: '预览' })).not.toBeInTheDocument()
 
-    const searchInput = screen.getByPlaceholderText('搜索标题或 Slug...')
+    const searchInput = screen.getByPlaceholderText('搜索标题...')
     await user.type(searchInput, 'First')
     await user.click(screen.getByRole('button', { name: '筛选' }))
 
@@ -393,6 +369,8 @@ describe('cms entries routes', () => {
     expect(screen.getByRole('button', { name: '加粗' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '二级标题' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '插入表格' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新建分类' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新建标签' })).toBeInTheDocument()
 
     expect(
       screen.getByText(/当前角色无发布权限/),
@@ -415,7 +393,6 @@ describe('cms entries routes', () => {
     await waitFor(() => {
       expect(createCmsEntryFnMock).toHaveBeenCalledWith({
         data: expect.objectContaining({
-          type: 'post',
           title: 'New Editor Post',
           status: 'draft',
           content: expect.stringContaining('/api/files/cms/hero.png'),

@@ -179,12 +179,6 @@ describe('cms-media-service', () => {
       })
       const bytes = new TextEncoder().encode('img').buffer
 
-      const coverAsset = await service.uploadMediaAsset({
-        filename: 'cover.png',
-        mimeType: 'image/png',
-        size: bytes.byteLength,
-        body: bytes,
-      })
       const inlineAsset = await service.uploadMediaAsset({
         filename: 'inline.png',
         mimeType: 'image/png',
@@ -200,37 +194,16 @@ describe('cms-media-service', () => {
 
       await db.insert(cmsEntry).values([
         {
-          id: 'entry-1',
-          type: 'post',
-          title: 'Post with cover',
-          slug: 'post-with-cover',
-          coverAssetId: coverAsset.id,
-          content: 'No inline media here',
-        },
-        {
           id: 'entry-2',
-          type: 'post',
           title: 'Post with inline URL',
-          slug: 'post-with-inline-url',
-          content: `![inline](${inlineAsset.url})`,
+          content: `<img src="${inlineAsset.url}" alt="inline" />`,
         },
         {
           id: 'entry-3',
-          type: 'page',
           title: 'Page with storageKey',
-          slug: 'page-with-storage-key',
           content: `Asset key: ${inlineAsset.storageKey}`,
         },
       ])
-
-      await expect(service.deleteMediaAsset(coverAsset.id)).rejects.toMatchObject({
-        code: 'CONFLICT',
-        status: 409,
-        referenceCount: 1,
-      })
-      await expect(service.deleteMediaAsset(coverAsset.id)).rejects.toThrow(
-        /Post with cover/,
-      )
 
       await expect(service.deleteMediaAsset(inlineAsset.id)).rejects.toMatchObject({
         code: 'CONFLICT',

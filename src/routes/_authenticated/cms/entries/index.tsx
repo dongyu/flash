@@ -14,6 +14,7 @@ import {
   PencilIcon,
   PlusIcon,
   SearchIcon,
+  TagsIcon,
   Trash2Icon,
 } from 'lucide-react'
 
@@ -62,40 +63,32 @@ import { getErrorMessage } from '#/lib/error-message'
 import { PERMISSIONS, hasPermission } from '#/lib/permissions'
 import type { PermissionSubject } from '#/lib/permissions'
 
-export interface EntriesLoaderDeps {
-  search?: string
-  type?: 'post' | 'page'
-  status?: 'draft' | 'published' | 'archived'
-  categoryId?: string
-  page: number
-}
-
 export function ensureCmsReadAccess(user: PermissionSubject) {
   if (!hasPermission(user, PERMISSIONS.CMS_READ)) {
     throw redirect({ to: '/', replace: true })
   }
 }
 
-export function getEntriesLoaderDeps({
+export function getCmsEntriesLoaderDeps({
   search,
 }: {
   search: CmsEntriesSearchParams
-}): EntriesLoaderDeps {
+}) {
   return {
     search: search.search,
-    type: search.type,
     status: search.status,
     categoryId: search.categoryId,
     page: search.page ?? 1,
   }
 }
 
-export async function loadCmsEntriesData(deps: EntriesLoaderDeps) {
+export async function loadCmsEntriesRouteData(
+  deps: ReturnType<typeof getCmsEntriesLoaderDeps>,
+) {
   const [entriesResult, categories] = await Promise.all([
     listCmsEntriesFn({
       data: {
         search: deps.search,
-        type: deps.type,
         status: deps.status,
         categoryId: deps.categoryId,
         page: deps.page,
@@ -104,45 +97,27 @@ export async function loadCmsEntriesData(deps: EntriesLoaderDeps) {
     }),
     listCategoriesFn(),
   ])
-  return {
-    entriesResult,
-    categories,
-  }
+
+  return { entriesResult, categories }
 }
 
 export const Route = createFileRoute('/_authenticated/cms/entries/')({
   staticData: {
     breadcrumb: '内容管理',
   },
-  validateSearch: parseCmsEntriesSearch,
-  loaderDeps: getEntriesLoaderDeps,
+  validateSearch: (search) => parseCmsEntriesSearch(search),
+  loaderDeps: getCmsEntriesLoaderDeps,
   beforeLoad: ({ context }) => {
     ensureCmsReadAccess(context.user)
   },
-  loader: ({ deps }) => loadCmsEntriesData(deps),
-  component: CmsEntriesIndexPage,
+  loader: ({ deps }) => loadCmsEntriesRouteData(deps),
+  component: CmsEntriesPage,
 })
-
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
-function formatDate(value: string | null) {
-  if (!value) {
-    return '-'
-  }
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? '-' : dateFormatter.format(parsed)
-}
 
 function getStatusBadge(status: CmsEntryRecord['status']) {
   switch (status) {
     case 'published':
-      return <Badge>已发布</Badge>
+      return <Badge variant="default">已发布</Badge>
     case 'archived':
       return <Badge variant="secondary">已归档</Badge>
     default:
@@ -150,71 +125,82 @@ function getStatusBadge(status: CmsEntryRecord['status']) {
   }
 }
 
-function CmsEntriesIndexPage() {
-  const router = useRouter()
-  const navigate = Route.useNavigate()
-  const search = Route.useSearch()
+function formatDate(iso: string) {
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) {
+    return iso
+  }
+  return parsed.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function CmsEntriesPage() {
   const { user } = useRouteContext({ from: '/_authenticated' })
   const { entriesResult, categories } = Route.useLoaderData()
+  const searchParams = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const router = useRouter()
 
   const canWrite = hasPermission(user, PERMISSIONS.CMS_WRITE)
   const canPublish = hasPermission(user, PERMISSIONS.CMS_PUBLISH)
+
   const [deleteTarget, setDeleteTarget] = useState<CmsEntryRecord | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const filterForm = useForm<CmsEntriesFilterFormValues>({
     resolver: zodResolver(cmsEntriesFilterFormSchema),
     defaultValues: {
-      search: search.search ?? '',
-      type: search.type ?? 'all',
-      status: search.status ?? 'all',
-      categoryId: search.categoryId ?? 'all',
+      search: searchParams.search ?? '',
+      status: searchParams.status ?? 'all',
+      categoryId: searchParams.categoryId ?? 'all',
     },
   })
 
   useEffect(() => {
     filterForm.reset({
-      search: search.search ?? '',
-      type: search.type ?? 'all',
-      status: search.status ?? 'all',
-      categoryId: search.categoryId ?? 'all',
+      search: searchParams.search ?? '',
+      status: searchParams.status ?? 'all',
+      categoryId: searchParams.categoryId ?? 'all',
     })
   }, [
     filterForm,
-    search.categoryId,
-    search.search,
-    search.status,
-    search.type,
+    searchParams.categoryId,
+    searchParams.search,
+    searchParams.status,
   ])
 
-  async function handleFilterSubmit(values: CmsEntriesFilterFormValues) {
-    await navigate({
+  function handleFilterSubmit(values: CmsEntriesFilterFormValues) {
+    const trimmedSearch = values.search.trim()
+    void navigate({
       search: {
-        ...(values.search.trim() ? { search: values.search.trim() } : {}),
-        ...(values.type !== 'all' ? { type: values.type } : {}),
+        ...(trimmedSearch ? { search: trimmedSearch } : {}),
         ...(values.status !== 'all' ? { status: values.status } : {}),
-        ...(values.categoryId && values.categoryId !== 'all'
+        ...(values.categoryId !== 'all'
           ? { categoryId: values.categoryId }
           : {}),
       },
     })
   }
 
-  async function handleResetFilters() {
+  function handleResetFilters() {
     filterForm.reset({
       search: '',
-      type: 'all',
       status: 'all',
       categoryId: 'all',
     })
-    await navigate({ search: {} })
+    void navigate({ search: {} })
   }
 
-  async function handlePageChange(nextPage: number) {
-    await navigate({
+  function handlePageChange(nextPage: number) {
+    void navigate({
       search: {
-        ...search,
+        ...searchParams,
         ...(nextPage > 1 ? { page: nextPage } : { page: undefined }),
       },
     })
@@ -224,35 +210,44 @@ function CmsEntriesIndexPage() {
     if (!deleteTarget) {
       return
     }
-    setIsDeleting(true)
     setActionError(null)
+    setDeletingId(deleteTarget.id)
     try {
       await deleteCmsEntryFn({ data: { id: deleteTarget.id } })
       setDeleteTarget(null)
       await router.invalidate()
     } catch (error) {
-      setActionError(getErrorMessage(error, '删除内容失败，请稍后重试'))
+      setActionError(getErrorMessage(error, '删除内容失败'))
+      setDeleteTarget(null)
     } finally {
-      setIsDeleting(false)
+      setDeletingId(null)
     }
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">内容管理</h1>
           <p className="text-sm text-muted-foreground">
-            管理文章（Post）与独立页面（Page），支持草稿、定时发布与归档。
+            管理与发布站点内容、分类与标签
           </p>
         </div>
-
-        {canWrite ? (
-          <Link to="/cms/entries/new" className={buttonVariants()}>
-            <PlusIcon className="mr-1.5 size-4" />
-            新建内容
+        <div className="flex items-center gap-2">
+          <Link
+            to="/cms/taxonomies"
+            className={buttonVariants({ variant: 'outline' })}
+          >
+            <TagsIcon className="mr-1.5 size-4" />
+            分类与标签
           </Link>
-        ) : null}
+          {canWrite ? (
+            <Link to="/cms/entries/new" className={buttonVariants()}>
+              <PlusIcon className="mr-1.5 size-4" />
+              新建内容
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {actionError ? (
@@ -263,51 +258,21 @@ function CmsEntriesIndexPage() {
 
       <form
         onSubmit={filterForm.handleSubmit(handleFilterSubmit)}
-        className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3"
+        className="flex flex-wrap items-center gap-2"
       >
         <Controller
           control={filterForm.control}
           name="search"
           render={({ field }) => (
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="搜索标题或 Slug..."
+                placeholder="搜索标题..."
                 className="pl-8"
                 {...field}
               />
             </div>
           )}
-        />
-
-        <Controller
-          control={filterForm.control}
-          name="type"
-          render={({ field }) => {
-            const typeItems = [
-              { value: 'all', label: '全部类型' },
-              { value: 'post', label: '文章' },
-              { value: 'page', label: '页面' },
-            ]
-            return (
-              <Select
-                value={field.value}
-                onValueChange={field.onChange}
-                items={typeItems}
-              >
-                <SelectTrigger className="w-[130px]">
-                  <SelectValue placeholder="类型" />
-                </SelectTrigger>
-                <SelectContent>
-                  {typeItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )
-          }}
         />
 
         <Controller
@@ -386,7 +351,6 @@ function CmsEntriesIndexPage() {
           <TableHeader>
             <TableRow>
               <TableHead>标题</TableHead>
-              <TableHead>类型</TableHead>
               <TableHead>状态</TableHead>
               <TableHead>分类</TableHead>
               <TableHead>更新时间</TableHead>
@@ -396,7 +360,7 @@ function CmsEntriesIndexPage() {
           <TableBody>
             {entriesResult.items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-12 text-center">
+                <TableCell colSpan={5} className="py-12 text-center">
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <FileTextIcon className="size-8 opacity-40" />
                     <span>暂无符合条件的内容</span>
@@ -407,23 +371,13 @@ function CmsEntriesIndexPage() {
               entriesResult.items.map((entry) => (
                 <TableRow key={entry.id}>
                   <TableCell>
-                    <div className="flex flex-col gap-0.5">
-                      <Link
-                        to="/cms/entries/$entryId"
-                        params={{ entryId: entry.id }}
-                        className="font-medium hover:underline"
-                      >
-                        {entry.title}
-                      </Link>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        /{entry.type === 'post' ? 'posts' : 'p'}/{entry.slug}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline">
-                      {entry.type === 'post' ? '文章' : '页面'}
-                    </Badge>
+                    <Link
+                      to="/cms/entries/$entryId"
+                      params={{ entryId: entry.id }}
+                      className="font-medium hover:underline"
+                    >
+                      {entry.title}
+                    </Link>
                   </TableCell>
                   <TableCell>{getStatusBadge(entry.status)}</TableCell>
                   <TableCell>{entry.category?.name ?? '-'}</TableCell>
@@ -450,9 +404,14 @@ function CmsEntriesIndexPage() {
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:text-destructive"
+                          disabled={deletingId === entry.id}
                           onClick={() => setDeleteTarget(entry)}
                         >
-                          <Trash2Icon className="mr-1 size-3.5" />
+                          {deletingId === entry.id ? (
+                            <Loader2Icon className="mr-1 size-3.5 animate-spin" />
+                          ) : (
+                            <Trash2Icon className="mr-1 size-3.5" />
+                          )}
                           删除
                         </Button>
                       ) : null}
@@ -468,7 +427,7 @@ function CmsEntriesIndexPage() {
       {entriesResult.totalPages > 1 ? (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
           <span>
-            共 {entriesResult.total} 条，第 {entriesResult.page} /{' '}
+            共 {entriesResult.total} 条记录 · 第 {entriesResult.page} /{' '}
             {entriesResult.totalPages} 页
           </span>
           <div className="flex items-center gap-2">
@@ -495,30 +454,26 @@ function CmsEntriesIndexPage() {
       ) : null}
 
       <AlertDialog
-        open={deleteTarget !== null}
+        open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open && !isDeleting) {
+          if (!open) {
             setDeleteTarget(null)
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>确认删除内容</AlertDialogTitle>
+            <AlertDialogTitle>确认删除内容？</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要永久删除「{deleteTarget?.title}」吗？此操作无法撤销。
+              将永久删除「{deleteTarget?.title}」，该操作无法撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>取消</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              variant="destructive"
-              disabled={isDeleting}
               onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isDeleting ? (
-                <Loader2Icon className="mr-1.5 size-4 animate-spin" />
-              ) : null}
               确认删除
             </AlertDialogAction>
           </AlertDialogFooter>

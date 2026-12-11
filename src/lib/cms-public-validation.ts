@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import { entryTypeSchema } from '#/lib/cms-entry-validation'
-
 export const DEFAULT_PUBLIC_POSTS_PAGE_SIZE = 10
 export const MAX_PUBLIC_POSTS_PAGE_SIZE = 50
 
@@ -77,7 +75,5 @@ export function parsePublicEntryPreviewSearch(
 }
 
 export const getPublicEntryPayloadSchema = z.object({
-  type: entryTypeSchema,
-  slug: z.string().trim().min(1, 'Slug 不能为空').max(200),
-  preview: z.boolean().optional(),
+  id: z.string().trim().min(1, 'ID 不能为空').max(200),
 })

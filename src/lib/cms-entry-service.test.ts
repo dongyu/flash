@@ -1,11 +1,9 @@
-// @vitest-environment node
 import { eq } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
 import * as schema from '#/db/schema'
 import { createAuthUser } from '#/lib/auth-users'
 import { createCmsEntryService } from '#/lib/cms-entry-service'
-import type { CmsEntryError } from '#/lib/cms-entry-service'
 import {
   createCmsEntryWithAuth,
   deleteCmsEntryWithAuth,
@@ -14,215 +12,162 @@ import {
   updateCmsEntryWithAuth,
 } from '#/lib/cms-entry.server'
 import { createCmsTaxonomyService } from '#/lib/cms-taxonomy-service'
-import { AuthorizationError, SYSTEM_ROLE_CODES } from '#/lib/permissions'
+import { AuthorizationError } from '#/lib/permissions'
 import { createRoleService } from '#/lib/role-service'
 import { createTestAuthContext, extractCookieHeader } from '#/test/auth-sqlite'
 
-async function createCmsTestUsers() {
-  const ctx = await createTestAuthContext()
-  const roleService = createRoleService(ctx.db)
-  await roleService.ensureSystemRoles()
-
-  const adminRole = await roleService.getRoleByCode(SYSTEM_ROLE_CODES.ADMIN)
-  const editorRole = await roleService.getRoleByCode(SYSTEM_ROLE_CODES.EDITOR)
-  const userRole = await roleService.getRoleByCode(SYSTEM_ROLE_CODES.USER)
-
-  if (!adminRole || !editorRole || !userRole) {
-    throw new Error('Expected system roles to exist')
-  }
-
-  const adminRes = await createAuthUser({
-    auth: ctx.auth,
-    db: ctx.db,
-    name: 'Admin User',
-    email: 'admin@example.com',
-    username: 'adminuser',
-    password: 'Password123!',
-    roleId: adminRole.id,
-  })
-  const editorRes = await createAuthUser({
-    auth: ctx.auth,
-    db: ctx.db,
-    name: 'Editor User',
-    email: 'editor@example.com',
-    username: 'editoruser',
-    password: 'Password123!',
-    roleId: editorRole.id,
-  })
-  await createAuthUser({
-    auth: ctx.auth,
-    db: ctx.db,
-    name: 'Normal User',
-    email: 'normal@example.com',
-    username: 'normaluser',
-    password: 'Password123!',
-    roleId: userRole.id,
-  })
-
-  const adminSignIn = await ctx.auth.api.signInUsername({
+async function signInAs(
+  auth: ReturnType<typeof createTestAuthContext>['auth'],
+  username: string,
+  password: string,
+) {
+  const response = await auth.api.signInUsername({
+    body: { username, password },
     asResponse: true,
-    body: { username: 'adminuser', password: 'Password123!' },
   })
-  const editorSignIn = await ctx.auth.api.signInUsername({
-    asResponse: true,
-    body: { username: 'editoruser', password: 'Password123!' },
+  return new Headers({
+    cookie: extractCookieHeader(response.headers.get('set-cookie') ?? ''),
   })
-  const viewerSignIn = await ctx.auth.api.signInUsername({
-    asResponse: true,
-    body: { username: 'normaluser', password: 'Password123!' },
-  })
-
-  return {
-    ...ctx,
-    adminId: adminRes.id,
-    editorId: editorRes.id,
-    adminHeaders: new Headers({
-      cookie: extractCookieHeader(adminSignIn.headers.get('set-cookie')),
-    }),
-    editorHeaders: new Headers({
-      cookie: extractCookieHeader(editorSignIn.headers.get('set-cookie')),
-    }),
-    viewerHeaders: new Headers({
-      cookie: extractCookieHeader(viewerSignIn.headers.get('set-cookie')),
-    }),
-  }
 }
 
-describe('cms entry service', () => {
-  it('creates entries with auto-slug, taxonomies, cover asset, and enforces (type, slug) uniqueness', async () => {
-    const ctx = await createTestAuthContext()
-
+describe('cmsEntryService', () => {
+  it('creates, reads, lists, updates, deletes entries and sets authorId to null on user deletion', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
     try {
-      const taxonomy = createCmsTaxonomyService(ctx.db)
-      const category = await taxonomy.createCategory({ name: 'Guides' })
-      const tagA = await taxonomy.createTag({ name: 'TypeScript' })
-      const tagB = await taxonomy.createTag({ name: 'Cloudflare' })
-
-      const assetId = 'asset-cover-1'
-      await ctx.db.insert(schema.mediaAsset).values({
-        id: assetId,
-        storageKey: 'cms/cover.png',
-        url: '/api/files/cms/cover.png',
-        filename: 'cover.png',
-        mimeType: 'image/png',
-        size: 1024,
-        alt: 'Cover',
+      const roleService = createRoleService(db)
+      const { admin } = await roleService.ensureSystemRoles()
+      const author = await createAuthUser({
+        auth,
+        db,
+        username: 'cmsauthor',
+        password: 'Password123!',
+        name: 'CMS Author',
+        roleId: admin.id,
       })
 
-      const service = createCmsEntryService(ctx.db)
-      const createdPost = await service.createEntry(
+      const taxonomyService = createCmsTaxonomyService(db)
+      const category = await taxonomyService.createCategory({
+        name: 'Engineering',
+      })
+      const tagA = await taxonomyService.createTag({ name: 'TypeScript' })
+      const tagB = await taxonomyService.createTag({ name: 'Cloudflare' })
+
+      const service = createCmsEntryService(db)
+
+      const createdFirst = await service.createEntry(
         {
-          type: 'post',
           title: 'Hello World Post',
-          excerpt: 'Short summary',
-          content: '# Hello\n\nBody text',
+          content: '<p>Hello <strong>CMS</strong></p><script>alert(1)</script>',
           status: 'draft',
           categoryId: category.id,
           tagIds: [tagA.id, tagB.id],
-          coverAssetId: assetId,
-          metaTitle: 'SEO Title',
-          metaDescription: 'SEO Description',
         },
-        { authorId: null },
+        { authorId: author.id },
       )
 
-      expect(createdPost.slug).toBe('hello-world-post')
-      expect(createdPost.category?.id).toBe(category.id)
-      expect(createdPost.tags.map((t) => t.id).sort()).toEqual(
+      expect(createdFirst.content).toBe('<p>Hello <strong>CMS</strong></p>')
+      expect(createdFirst.category?.id).toBe(category.id)
+      expect(createdFirst.tags.map((t) => t.id).sort()).toEqual(
         [tagA.id, tagB.id].sort(),
       )
-      expect(createdPost.coverAsset?.id).toBe(assetId)
-      expect(createdPost.metaTitle).toBe('SEO Title')
-      expect(createdPost.metaDescription).toBe('SEO Description')
+      expect(createdFirst.author?.id).toBe(author.id)
 
-      const createdPage = await service.createEntry(
+      const createdSecond = await service.createEntry(
         {
-          type: 'page',
-          title: 'About',
-          slug: 'hello-world-post',
-          content: 'Page body',
-          status: 'draft',
+          title: 'Second Entry',
+          content: '<p>Second content</p>',
+          status: 'published',
         },
-        { authorId: null },
+        { authorId: author.id },
       )
-      expect(createdPage.type).toBe('page')
-      expect(createdPage.slug).toBe('hello-world-post')
 
-      await expect(
-        service.createEntry(
-          {
-            type: 'post',
-            title: 'Duplicate Slug Post',
-            slug: 'hello-world-post',
-            content: 'Conflict',
-            status: 'draft',
-          },
-          { authorId: null },
-        ),
-      ).rejects.toMatchObject({
-        name: 'CmsEntryError',
-        code: 'CONFLICT',
-        status: 409,
-      } satisfies Partial<CmsEntryError>)
-    } finally {
-      ctx.sqlite.close()
-    }
-  })
+      const filtered = await service.listEntries({
+        status: 'published',
+        search: 'Second',
+      })
+      expect(filtered.total).toBe(1)
+      expect(filtered.items[0]?.id).toBe(createdSecond.id)
 
-  it('preserves entry with authorId set to null when author user is deleted', async () => {
-    const { sqlite, db, editorId } = await createCmsTestUsers()
+      const updated = await service.updateEntry({
+        id: createdFirst.id,
+        title: 'Hello World Post Updated',
+        content: '<p>Updated body</p>',
+        status: 'published',
+        categoryId: null,
+        tagIds: [tagB.id],
+      })
+      expect(updated.title).toBe('Hello World Post Updated')
+      expect(updated.category).toBeNull()
+      expect(updated.tags.map((t) => t.id)).toEqual([tagB.id])
 
-    try {
-      const service = createCmsEntryService(db)
-      const created = await service.createEntry(
-        {
-          type: 'post',
-          title: 'Authored Post',
-          content: 'Written by editor',
-          status: 'draft',
-        },
-        { authorId: editorId },
-      )
-      expect(created.authorId).toBe(editorId)
+      await db.delete(schema.user).where(eq(schema.user.id, author.id))
+      const preserved = await service.getEntryById(createdFirst.id)
+      expect(preserved.authorId).toBeNull()
+      expect(preserved.author).toBeNull()
 
-      await db.delete(schema.user).where(eq(schema.user.id, editorId))
-
-      const fetched = await service.getEntryById(created.id)
-      expect(fetched.authorId).toBeNull()
-      expect(fetched.author).toBeNull()
+      const deleted = await service.deleteEntry({ id: createdSecond.id })
+      expect(deleted).toEqual({ deleted: true, id: createdSecond.id })
     } finally {
       sqlite.close()
     }
   })
 
-  it('enforces cms:read, cms:write, and cms:publish RBAC across server handlers', async () => {
-    const { sqlite, db, auth, adminHeaders, editorHeaders, viewerHeaders } =
-      await createCmsTestUsers()
-
+  it('enforces cms:read, cms:write, and cms:publish permissions in server handlers', async () => {
+    const { sqlite, db, auth } = createTestAuthContext()
     try {
+      const roleService = createRoleService(db)
+      const { admin, editor, user } = await roleService.ensureSystemRoles()
+
+      await createAuthUser({
+        auth,
+        db,
+        username: 'cmsadmin',
+        password: 'Password123!',
+        name: 'CMS Admin',
+        roleId: admin.id,
+      })
+      await createAuthUser({
+        auth,
+        db,
+        username: 'cmseditor',
+        password: 'Password123!',
+        name: 'CMS Editor',
+        roleId: editor.id,
+      })
+      await createAuthUser({
+        auth,
+        db,
+        username: 'plainuser',
+        password: 'Password123!',
+        name: 'Plain User',
+        roleId: user.id,
+      })
+
+      const adminHeaders = await signInAs(auth, 'cmsadmin', 'Password123!')
+      const editorHeaders = await signInAs(auth, 'cmseditor', 'Password123!')
+      const plainHeaders = await signInAs(auth, 'plainuser', 'Password123!')
+
       await expect(
-        listCmsEntriesWithAuth(viewerHeaders, {}, { db, auth }),
-      ).rejects.toThrow(AuthorizationError)
+        listCmsEntriesWithAuth(plainHeaders, {}, { db, auth }),
+      ).rejects.toBeInstanceOf(AuthorizationError)
 
       await expect(
         createCmsEntryWithAuth(
           editorHeaders,
           {
-            type: 'post',
-            title: 'Editor Cannot Publish',
-            content: 'Body',
+            title: 'Attempt Publish',
+            content: '<p>Body</p>',
             status: 'published',
           },
           { db, auth },
         ),
-      ).rejects.toThrow(AuthorizationError)
+      ).rejects.toBeInstanceOf(AuthorizationError)
 
       const draft = await createCmsEntryWithAuth(
         editorHeaders,
         {
-          type: 'post',
           title: 'Editor Draft',
-          content: 'Draft body',
+          content: '<p>Draft body</p>',
           status: 'draft',
         },
         { db, auth },
@@ -234,106 +179,42 @@ describe('cms entry service', () => {
           editorHeaders,
           {
             id: draft.id,
-            type: 'post',
             title: 'Editor Draft',
-            slug: draft.slug,
-            content: 'Draft body',
+            content: '<p>Draft body</p>',
             status: 'published',
           },
           { db, auth },
         ),
-      ).rejects.toThrow(AuthorizationError)
+      ).rejects.toBeInstanceOf(AuthorizationError)
 
       const published = await updateCmsEntryWithAuth(
         adminHeaders,
         {
           id: draft.id,
-          type: 'post',
-          title: 'Published Post',
-          slug: draft.slug,
-          content: 'Updated body',
+          title: 'Editor Draft',
+          content: '<p>Published body</p>',
           status: 'published',
-          publishedAt: '2026-12-20T10:00:00.000Z',
         },
         { db, auth },
       )
       expect(published.status).toBe('published')
-      expect(published.publishedAt).toBe('2026-12-20T10:00:00.000Z')
 
       await expect(
         updateCmsEntryWithAuth(
           editorHeaders,
           {
             id: draft.id,
-            type: 'post',
-            title: 'Published Post Edited',
-            slug: draft.slug,
-            content: 'Updated body 2',
-            status: 'published',
-            publishedAt: '2026-12-25T10:00:00.000Z',
-          },
-          { db, auth },
-        ),
-      ).rejects.toThrow(AuthorizationError)
-
-      await expect(
-        updateCmsEntryWithAuth(
-          editorHeaders,
-          {
-            id: draft.id,
-            type: 'post',
-            title: 'Published Post',
-            slug: draft.slug,
-            content: 'Updated body',
+            title: 'Editor Draft',
+            content: '<p>Attempt unpublish</p>',
             status: 'draft',
           },
           { db, auth },
         ),
-      ).rejects.toThrow(AuthorizationError)
+      ).rejects.toBeInstanceOf(AuthorizationError)
 
       await expect(
-        updateCmsEntryWithAuth(
-          editorHeaders,
-          {
-            id: draft.id,
-            type: 'post',
-            title: 'Published Post',
-            slug: draft.slug,
-            content: 'Updated body',
-            status: 'archived',
-          },
-          { db, auth },
-        ),
-      ).rejects.toThrow(AuthorizationError)
-
-      const archived = await updateCmsEntryWithAuth(
-        adminHeaders,
-        {
-          id: draft.id,
-          type: 'post',
-          title: 'Published Post',
-          slug: draft.slug,
-          content: 'Updated body',
-          status: 'archived',
-        },
-        { db, auth },
-      )
-      expect(archived.status).toBe('archived')
-
-      await expect(
-        updateCmsEntryWithAuth(
-          editorHeaders,
-          {
-            id: draft.id,
-            type: 'post',
-            title: 'Published Post',
-            slug: draft.slug,
-            content: 'Updated body',
-            status: 'draft',
-          },
-          { db, auth },
-        ),
-      ).rejects.toThrow(AuthorizationError)
+        deleteCmsEntryWithAuth(editorHeaders, { id: draft.id }, { db, auth }),
+      ).rejects.toBeInstanceOf(AuthorizationError)
 
       const fetched = await getCmsEntryWithAuth(
         editorHeaders,
@@ -342,23 +223,12 @@ describe('cms entry service', () => {
       )
       expect(fetched.id).toBe(draft.id)
 
-      const listed = await listCmsEntriesWithAuth(
-        editorHeaders,
-        { search: 'Published', status: 'archived' },
-        { db, auth },
-      )
-      expect(listed.items).toHaveLength(1)
-
-      await expect(
-        deleteCmsEntryWithAuth(editorHeaders, { id: draft.id }, { db, auth }),
-      ).rejects.toThrow(AuthorizationError)
-
-      const deleted = await deleteCmsEntryWithAuth(
+      const removed = await deleteCmsEntryWithAuth(
         adminHeaders,
         { id: draft.id },
         { db, auth },
       )
-      expect(deleted).toEqual({ deleted: true, id: draft.id })
+      expect(removed).toEqual({ deleted: true, id: draft.id })
     } finally {
       sqlite.close()
     }

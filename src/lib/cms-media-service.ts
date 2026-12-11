@@ -24,7 +24,6 @@ export type CmsMediaErrorCode = 'VALIDATION_ERROR' | 'NOT_FOUND' | 'CONFLICT'
 export interface MediaReferencingEntry {
   id: string
   title: string
-  type: string
 }
 
 export class CmsMediaError extends Error {
@@ -291,20 +290,10 @@ export function createCmsMediaService(
         throw new CmsMediaError('媒体资源不存在', 'NOT_FOUND', 404)
       }
 
-      const coverMatches = await db
-        .select({
-          id: schema.cmsEntry.id,
-          title: schema.cmsEntry.title,
-          type: schema.cmsEntry.type,
-        })
-        .from(schema.cmsEntry)
-        .where(eq(schema.cmsEntry.coverAssetId, asset.id))
-
       const contentCandidates = await db
         .select({
           id: schema.cmsEntry.id,
           title: schema.cmsEntry.title,
-          type: schema.cmsEntry.type,
           content: schema.cmsEntry.content,
         })
         .from(schema.cmsEntry)
@@ -316,9 +305,6 @@ export function createCmsMediaService(
         )
 
       const referencingMap = new Map<string, MediaReferencingEntry>()
-      for (const entry of coverMatches) {
-        referencingMap.set(entry.id, entry)
-      }
       for (const entry of contentCandidates) {
         if (
           entry.content.includes(asset.storageKey) ||
@@ -327,7 +313,6 @@ export function createCmsMediaService(
           referencingMap.set(entry.id, {
             id: entry.id,
             title: entry.title,
-            type: entry.type,
           })
         }
       }

@@ -37,10 +37,6 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
             title: '内容管理',
             url: '/cms/entries' as const,
           },
-          {
-            title: '分类与标签',
-            url: '/cms/taxonomies' as const,
-          },
         ]
       : []),
     ...(canManageMedia

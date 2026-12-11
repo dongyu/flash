@@ -5,15 +5,10 @@ import {
   desc,
   eq,
   inArray,
-  isNull,
-  lte,
-  or,
-  sql,
 } from 'drizzle-orm'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
 import * as schema from '#/db/schema'
-import type { CmsEntryType } from '#/db/schema'
 import { buildCmsEntrySearchCondition } from '#/lib/cms-entry-query'
 import {
   CmsEntryError,
@@ -56,31 +51,14 @@ export interface PublicEntryLookupResult {
   isPreview: boolean
 }
 
-export function isCmsEntryPubliclyVisible(
-  entry: { status: string; publishedAt: string | Date | null },
-  now: Date = new Date(),
-): boolean {
-  if (entry.status !== 'published') {
-    return false
-  }
-  if (entry.publishedAt === null) {
-    return true
-  }
-  const timestamp =
-    entry.publishedAt instanceof Date
-      ? entry.publishedAt.getTime()
-      : Date.parse(entry.publishedAt)
-  return !Number.isNaN(timestamp) && timestamp <= now.getTime()
+export function isCmsEntryPubliclyVisible(entry: {
+  status: string
+}): boolean {
+  return entry.status === 'published'
 }
 
-function buildPublicVisibilityCondition(now: Date) {
-  return and(
-    eq(schema.cmsEntry.status, 'published'),
-    or(
-      isNull(schema.cmsEntry.publishedAt),
-      lte(schema.cmsEntry.publishedAt, now),
-    ),
-  )
+function buildPublicVisibilityCondition() {
+  return eq(schema.cmsEntry.status, 'published')
 }
 
 export function createCmsPublicService(database: AppDatabase) {
@@ -88,7 +66,6 @@ export function createCmsPublicService(database: AppDatabase) {
 
   async function listPublicPosts(
     rawQuery: ListPublicPostsQuery = {},
-    now: Date = new Date(),
   ): Promise<ListCmsEntriesResult> {
     const parsed = publicPostsQuerySchema.safeParse(rawQuery)
     if (!parsed.success) {
@@ -104,10 +81,7 @@ export function createCmsPublicService(database: AppDatabase) {
     const pageSize = query.pageSize
     const offset = (page - 1) * pageSize
 
-    const conditions = [
-      eq(schema.cmsEntry.type, 'post'),
-      buildPublicVisibilityCondition(now),
-    ]
+    const conditions = [buildPublicVisibilityCondition()]
 
     if (query.category) {
       const categories = await db
@@ -173,12 +147,7 @@ export function createCmsPublicService(database: AppDatabase) {
       .select()
       .from(schema.cmsEntry)
       .where(whereClause)
-      .orderBy(
-        desc(
-          sql`coalesce(${schema.cmsEntry.publishedAt}, ${schema.cmsEntry.createdAt})`,
-        ),
-        desc(schema.cmsEntry.createdAt),
-      )
+      .orderBy(desc(schema.cmsEntry.updatedAt), desc(schema.cmsEntry.createdAt))
       .limit(pageSize)
       .offset(offset)
 
@@ -192,27 +161,18 @@ export function createCmsPublicService(database: AppDatabase) {
     }
   }
 
-  async function getPublicEntryBySlug(input: {
-    type: CmsEntryType
-    slug: string
-    includeUnpublished?: boolean
-    now?: Date
+  async function getPublicEntryById(input: {
+    id: string
   }): Promise<CmsEntryRecord | null> {
-    const now = input.now ?? new Date()
-    const visibilityCondition = buildPublicVisibilityCondition(now)
-    const conditions = [
-      eq(schema.cmsEntry.type, input.type),
-      eq(schema.cmsEntry.slug, input.slug),
-    ]
-
-    if (!input.includeUnpublished && visibilityCondition) {
-      conditions.push(visibilityCondition)
-    }
-
     const rows = await db
       .select()
       .from(schema.cmsEntry)
-      .where(and(...conditions))
+      .where(
+        and(
+          eq(schema.cmsEntry.id, input.id),
+          buildPublicVisibilityCondition(),
+        ),
+      )
       .limit(1)
 
     if (rows.length === 0) {
@@ -223,9 +183,7 @@ export function createCmsPublicService(database: AppDatabase) {
     return hydrated
   }
 
-  async function listPublicCategories(
-    now: Date = new Date(),
-  ): Promise<Array<CmsPublicCategoryRecord>> {
+  async function listPublicCategories(): Promise<Array<CmsPublicCategoryRecord>> {
     const [categories, countRows] = await Promise.all([
       db
         .select({
@@ -242,12 +200,7 @@ export function createCmsPublicService(database: AppDatabase) {
           total: count(),
         })
         .from(schema.cmsEntry)
-        .where(
-          and(
-            eq(schema.cmsEntry.type, 'post'),
-            buildPublicVisibilityCondition(now),
-          ),
-        )
+        .where(buildPublicVisibilityCondition())
         .groupBy(schema.cmsEntry.categoryId),
     ])
 
@@ -264,9 +217,7 @@ export function createCmsPublicService(database: AppDatabase) {
     }))
   }
 
-  async function listPublicTags(
-    now: Date = new Date(),
-  ): Promise<Array<CmsPublicTagRecord>> {
+  async function listPublicTags(): Promise<Array<CmsPublicTagRecord>> {
     const [tags, countRows] = await Promise.all([
       db
         .select({
@@ -286,12 +237,7 @@ export function createCmsPublicService(database: AppDatabase) {
           schema.cmsEntry,
           eq(schema.cmsEntryTag.entryId, schema.cmsEntry.id),
         )
-        .where(
-          and(
-            eq(schema.cmsEntry.type, 'post'),
-            buildPublicVisibilityCondition(now),
-          ),
-        )
+        .where(buildPublicVisibilityCondition())
         .groupBy(schema.cmsEntryTag.tagId),
     ])
 
@@ -308,7 +254,7 @@ export function createCmsPublicService(database: AppDatabase) {
 
   return {
     listPublicPosts,
-    getPublicEntryBySlug,
+    getPublicEntryById,
     listPublicCategories,
     listPublicTags,
   }

@@ -9,7 +9,6 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 export type UserStatus = 'active' | 'disabled'
-export type CmsEntryType = 'post' | 'page'
 export type CmsEntryStatus = 'draft' | 'published' | 'archived'
 
 export const todos = sqliteTable('todos', {
@@ -203,24 +202,15 @@ export const cmsEntry = sqliteTable(
   'cms_entry',
   {
     id: text('id').primaryKey(),
-    type: text('type').$type<CmsEntryType>().notNull(),
     title: text('title').notNull(),
-    slug: text('slug').notNull(),
-    excerpt: text('excerpt'),
     content: text('content').default('').notNull(),
     status: text('status').$type<CmsEntryStatus>().default('draft').notNull(),
-    publishedAt: integer('published_at', { mode: 'timestamp_ms' }),
     categoryId: text('category_id').references(() => cmsCategory.id, {
-      onDelete: 'set null',
-    }),
-    coverAssetId: text('cover_asset_id').references(() => mediaAsset.id, {
       onDelete: 'set null',
     }),
     authorId: text('author_id').references(() => user.id, {
       onDelete: 'set null',
     }),
-    metaTitle: text('meta_title'),
-    metaDescription: text('meta_description'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
       .notNull(),
@@ -230,14 +220,8 @@ export const cmsEntry = sqliteTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex('cms_entry_type_slug_unique').on(table.type, table.slug),
-    index('cms_entry_type_status_publishedAt_idx').on(
-      table.type,
-      table.status,
-      table.publishedAt,
-    ),
+    index('cms_entry_status_idx').on(table.status),
     index('cms_entry_categoryId_idx').on(table.categoryId),
-    index('cms_entry_coverAssetId_idx').on(table.coverAssetId),
     index('cms_entry_authorId_idx').on(table.authorId),
   ],
 )

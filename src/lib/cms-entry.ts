@@ -4,7 +4,6 @@ import { createServerFn } from '@tanstack/react-start'
 import type {
   CmsEntryAuthorSummary,
   CmsEntryCategorySummary,
-  CmsEntryCoverAssetSummary,
   CmsEntryRecord,
   CmsEntryTagSummary,
   CreateCmsEntryInput,
@@ -26,7 +25,6 @@ import {
 export type {
   CmsEntryAuthorSummary,
   CmsEntryCategorySummary,
-  CmsEntryCoverAssetSummary,
   CmsEntryRecord,
   CmsEntryTagSummary,
   CreateCmsEntryInput,

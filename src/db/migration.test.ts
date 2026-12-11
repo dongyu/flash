@@ -233,39 +233,21 @@ describe('RBAC Drizzle migration', () => {
         .values([
           {
             id: 'entry-post',
-            type: 'post',
             title: 'About Post',
-            slug: 'about',
-            content: '# Post',
+            content: '<p>Post</p>',
             status: 'draft',
             categoryId: 'cat-1',
-            coverAssetId: 'asset-1',
             authorId: 'author-1',
           },
           {
             id: 'entry-page',
-            type: 'page',
             title: 'About Page',
-            slug: 'about',
-            content: '# Page',
+            content: '<p>Page</p>',
             status: 'published',
             authorId: 'author-1',
           },
         ])
         .run()
-
-      expect(() =>
-        db
-          .insert(schema.cmsEntry)
-          .values({
-            id: 'entry-post-dup',
-            type: 'post',
-            title: 'Duplicate Post Slug',
-            slug: 'about',
-            content: '',
-          })
-          .run(),
-      ).toThrow()
 
       db.insert(schema.cmsEntryTag)
         .values({

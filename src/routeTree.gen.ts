@@ -14,9 +14,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as ApiUploadRouteImport } from './routes/api/upload'
-import { Route as PSlugRouteImport } from './routes/p/$slug'
 import { Route as PostsIndexRouteImport } from './routes/posts/index'
-import { Route as PostsSlugRouteImport } from './routes/posts/$slug'
+import { Route as PostsIdRouteImport } from './routes/posts/$id'
 import { Route as AuthenticatedCmsMediaRouteImport } from './routes/_authenticated/cms/media'
 import { Route as AuthenticatedCmsTaxonomiesRouteImport } from './routes/_authenticated/cms/taxonomies'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
@@ -30,9 +29,8 @@ import { Route as ApiUsersExportRouteImport } from './routes/api/users/export'
 import { Route as AuthenticatedCmsEntriesIndexRouteImport } from './routes/_authenticated/cms/entries/index'
 import { Route as AuthenticatedCmsEntriesEntryIdRouteImport } from './routes/_authenticated/cms/entries/$entryId'
 import { Route as AuthenticatedCmsEntriesNewRouteImport } from './routes/_authenticated/cms/entries/new'
-import { Route as ApiCmsPagesSlugRouteImport } from './routes/api/cms/pages/$slug'
-import { Route as ApiCmsPostsIndexRouteImport } from './routes/api/cms/posts/index'
-import { Route as ApiCmsPostsSlugRouteImport } from './routes/api/cms/posts/$slug'
+import { Route as ApiCmsEntriesIndexRouteImport } from './routes/api/cms/entries/index'
+import { Route as ApiCmsEntriesIdRouteImport } from './routes/api/cms/entries/$id'
 import { Route as ApiStoragePresignedSplatRouteImport } from './routes/api/storage/presigned/$'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
@@ -59,19 +57,14 @@ const ApiUploadRoute = ApiUploadRouteImport.update({
   path: '/api/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PSlugRoute = PSlugRouteImport.update({
-  id: '/p/$slug',
-  path: '/p/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PostsIndexRoute = PostsIndexRouteImport.update({
   id: '/posts/',
   path: '/posts/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PostsSlugRoute = PostsSlugRouteImport.update({
-  id: '/posts/$slug',
-  path: '/posts/$slug',
+const PostsIdRoute = PostsIdRouteImport.update({
+  id: '/posts/$id',
+  path: '/posts/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCmsMediaRoute = AuthenticatedCmsMediaRouteImport.update({
@@ -144,19 +137,14 @@ const AuthenticatedCmsEntriesNewRoute =
     path: '/cms/entries/new',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
-const ApiCmsPagesSlugRoute = ApiCmsPagesSlugRouteImport.update({
-  id: '/api/cms/pages/$slug',
-  path: '/api/cms/pages/$slug',
+const ApiCmsEntriesIndexRoute = ApiCmsEntriesIndexRouteImport.update({
+  id: '/api/cms/entries/',
+  path: '/api/cms/entries/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiCmsPostsIndexRoute = ApiCmsPostsIndexRouteImport.update({
-  id: '/api/cms/posts/',
-  path: '/api/cms/posts/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCmsPostsSlugRoute = ApiCmsPostsSlugRouteImport.update({
-  id: '/api/cms/posts/$slug',
-  path: '/api/cms/posts/$slug',
+const ApiCmsEntriesIdRoute = ApiCmsEntriesIdRouteImport.update({
+  id: '/api/cms/entries/$id',
+  path: '/api/cms/entries/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStoragePresignedSplatRoute =
@@ -171,8 +159,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
-  '/p/$slug': typeof PSlugRoute
-  '/posts/$slug': typeof PostsSlugRoute
+  '/posts/$id': typeof PostsIdRoute
   '/posts/': typeof PostsIndexRoute
   '/cms/media': typeof AuthenticatedCmsMediaRoute
   '/cms/taxonomies': typeof AuthenticatedCmsTaxonomiesRoute
@@ -186,18 +173,16 @@ export interface FileRoutesByFullPath {
   '/api/users/export': typeof ApiUsersExportRoute
   '/cms/entries/$entryId': typeof AuthenticatedCmsEntriesEntryIdRoute
   '/cms/entries/new': typeof AuthenticatedCmsEntriesNewRoute
-  '/api/cms/pages/$slug': typeof ApiCmsPagesSlugRoute
-  '/api/cms/posts/$slug': typeof ApiCmsPostsSlugRoute
+  '/api/cms/entries/$id': typeof ApiCmsEntriesIdRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
   '/cms/entries/': typeof AuthenticatedCmsEntriesIndexRoute
-  '/api/cms/posts/': typeof ApiCmsPostsIndexRoute
+  '/api/cms/entries/': typeof ApiCmsEntriesIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
-  '/p/$slug': typeof PSlugRoute
-  '/posts/$slug': typeof PostsSlugRoute
+  '/posts/$id': typeof PostsIdRoute
   '/': typeof AuthenticatedIndexRoute
   '/posts': typeof PostsIndexRoute
   '/cms/media': typeof AuthenticatedCmsMediaRoute
@@ -212,11 +197,10 @@ export interface FileRoutesByTo {
   '/api/users/export': typeof ApiUsersExportRoute
   '/cms/entries/$entryId': typeof AuthenticatedCmsEntriesEntryIdRoute
   '/cms/entries/new': typeof AuthenticatedCmsEntriesNewRoute
-  '/api/cms/pages/$slug': typeof ApiCmsPagesSlugRoute
-  '/api/cms/posts/$slug': typeof ApiCmsPostsSlugRoute
+  '/api/cms/entries/$id': typeof ApiCmsEntriesIdRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
   '/cms/entries': typeof AuthenticatedCmsEntriesIndexRoute
-  '/api/cms/posts': typeof ApiCmsPostsIndexRoute
+  '/api/cms/entries': typeof ApiCmsEntriesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -224,8 +208,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/upload': typeof ApiUploadRoute
-  '/p/$slug': typeof PSlugRoute
-  '/posts/$slug': typeof PostsSlugRoute
+  '/posts/$id': typeof PostsIdRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/posts/': typeof PostsIndexRoute
   '/_authenticated/cms/media': typeof AuthenticatedCmsMediaRoute
@@ -240,11 +223,10 @@ export interface FileRoutesById {
   '/api/users/export': typeof ApiUsersExportRoute
   '/_authenticated/cms/entries/$entryId': typeof AuthenticatedCmsEntriesEntryIdRoute
   '/_authenticated/cms/entries/new': typeof AuthenticatedCmsEntriesNewRoute
-  '/api/cms/pages/$slug': typeof ApiCmsPagesSlugRoute
-  '/api/cms/posts/$slug': typeof ApiCmsPostsSlugRoute
+  '/api/cms/entries/$id': typeof ApiCmsEntriesIdRoute
   '/api/storage/presigned/$': typeof ApiStoragePresignedSplatRoute
   '/_authenticated/cms/entries/': typeof AuthenticatedCmsEntriesIndexRoute
-  '/api/cms/posts/': typeof ApiCmsPostsIndexRoute
+  '/api/cms/entries/': typeof ApiCmsEntriesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -253,8 +235,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/users'
     | '/api/upload'
-    | '/p/$slug'
-    | '/posts/$slug'
+    | '/posts/$id'
     | '/posts/'
     | '/cms/media'
     | '/cms/taxonomies'
@@ -268,18 +249,16 @@ export interface FileRouteTypes {
     | '/api/users/export'
     | '/cms/entries/$entryId'
     | '/cms/entries/new'
-    | '/api/cms/pages/$slug'
-    | '/api/cms/posts/$slug'
+    | '/api/cms/entries/$id'
     | '/api/storage/presigned/$'
     | '/cms/entries/'
-    | '/api/cms/posts/'
+    | '/api/cms/entries/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/users'
     | '/api/upload'
-    | '/p/$slug'
-    | '/posts/$slug'
+    | '/posts/$id'
     | '/'
     | '/posts'
     | '/cms/media'
@@ -294,19 +273,17 @@ export interface FileRouteTypes {
     | '/api/users/export'
     | '/cms/entries/$entryId'
     | '/cms/entries/new'
-    | '/api/cms/pages/$slug'
-    | '/api/cms/posts/$slug'
+    | '/api/cms/entries/$id'
     | '/api/storage/presigned/$'
     | '/cms/entries'
-    | '/api/cms/posts'
+    | '/api/cms/entries'
   id:
     | '__root__'
     | '/_authenticated'
     | '/login'
     | '/_authenticated/users'
     | '/api/upload'
-    | '/p/$slug'
-    | '/posts/$slug'
+    | '/posts/$id'
     | '/_authenticated/'
     | '/posts/'
     | '/_authenticated/cms/media'
@@ -321,19 +298,17 @@ export interface FileRouteTypes {
     | '/api/users/export'
     | '/_authenticated/cms/entries/$entryId'
     | '/_authenticated/cms/entries/new'
-    | '/api/cms/pages/$slug'
-    | '/api/cms/posts/$slug'
+    | '/api/cms/entries/$id'
     | '/api/storage/presigned/$'
     | '/_authenticated/cms/entries/'
-    | '/api/cms/posts/'
+    | '/api/cms/entries/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   LoginRoute: typeof LoginRoute
   ApiUploadRoute: typeof ApiUploadRoute
-  PSlugRoute: typeof PSlugRoute
-  PostsSlugRoute: typeof PostsSlugRoute
+  PostsIdRoute: typeof PostsIdRoute
   PostsIndexRoute: typeof PostsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCmsCategoriesRoute: typeof ApiCmsCategoriesRoute
@@ -342,10 +317,9 @@ export interface RootRouteChildren {
   ApiFilesSplatRoute: typeof ApiFilesSplatRoute
   ApiStoragePresignRoute: typeof ApiStoragePresignRoute
   ApiUsersExportRoute: typeof ApiUsersExportRoute
-  ApiCmsPagesSlugRoute: typeof ApiCmsPagesSlugRoute
-  ApiCmsPostsSlugRoute: typeof ApiCmsPostsSlugRoute
+  ApiCmsEntriesIdRoute: typeof ApiCmsEntriesIdRoute
   ApiStoragePresignedSplatRoute: typeof ApiStoragePresignedSplatRoute
-  ApiCmsPostsIndexRoute: typeof ApiCmsPostsIndexRoute
+  ApiCmsEntriesIndexRoute: typeof ApiCmsEntriesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -385,13 +359,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/p/$slug': {
-      id: '/p/$slug'
-      path: '/p/$slug'
-      fullPath: '/p/$slug'
-      preLoaderRoute: typeof PSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/posts/': {
       id: '/posts/'
       path: '/posts'
@@ -399,11 +366,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PostsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/posts/$slug': {
-      id: '/posts/$slug'
-      path: '/posts/$slug'
-      fullPath: '/posts/$slug'
-      preLoaderRoute: typeof PostsSlugRouteImport
+    '/posts/$id': {
+      id: '/posts/$id'
+      path: '/posts/$id'
+      fullPath: '/posts/$id'
+      preLoaderRoute: typeof PostsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/cms/media': {
@@ -497,25 +464,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCmsEntriesNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/api/cms/pages/$slug': {
-      id: '/api/cms/pages/$slug'
-      path: '/api/cms/pages/$slug'
-      fullPath: '/api/cms/pages/$slug'
-      preLoaderRoute: typeof ApiCmsPagesSlugRouteImport
+    '/api/cms/entries/': {
+      id: '/api/cms/entries/'
+      path: '/api/cms/entries'
+      fullPath: '/api/cms/entries/'
+      preLoaderRoute: typeof ApiCmsEntriesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/cms/posts/': {
-      id: '/api/cms/posts/'
-      path: '/api/cms/posts'
-      fullPath: '/api/cms/posts/'
-      preLoaderRoute: typeof ApiCmsPostsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/cms/posts/$slug': {
-      id: '/api/cms/posts/$slug'
-      path: '/api/cms/posts/$slug'
-      fullPath: '/api/cms/posts/$slug'
-      preLoaderRoute: typeof ApiCmsPostsSlugRouteImport
+    '/api/cms/entries/$id': {
+      id: '/api/cms/entries/$id'
+      path: '/api/cms/entries/$id'
+      fullPath: '/api/cms/entries/$id'
+      preLoaderRoute: typeof ApiCmsEntriesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/storage/presigned/$': {
@@ -558,8 +518,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   LoginRoute: LoginRoute,
   ApiUploadRoute: ApiUploadRoute,
-  PSlugRoute: PSlugRoute,
-  PostsSlugRoute: PostsSlugRoute,
+  PostsIdRoute: PostsIdRoute,
   PostsIndexRoute: PostsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCmsCategoriesRoute: ApiCmsCategoriesRoute,
@@ -568,10 +527,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFilesSplatRoute: ApiFilesSplatRoute,
   ApiStoragePresignRoute: ApiStoragePresignRoute,
   ApiUsersExportRoute: ApiUsersExportRoute,
-  ApiCmsPagesSlugRoute: ApiCmsPagesSlugRoute,
-  ApiCmsPostsSlugRoute: ApiCmsPostsSlugRoute,
+  ApiCmsEntriesIdRoute: ApiCmsEntriesIdRoute,
   ApiStoragePresignedSplatRoute: ApiStoragePresignedSplatRoute,
-  ApiCmsPostsIndexRoute: ApiCmsPostsIndexRoute,
+  ApiCmsEntriesIndexRoute: ApiCmsEntriesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

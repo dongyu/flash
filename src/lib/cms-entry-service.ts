@@ -1,8 +1,8 @@
-import { and, count, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, count, desc, eq, inArray } from 'drizzle-orm'
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
 import * as schema from '#/db/schema'
-import type { CmsEntryStatus, CmsEntryType } from '#/db/schema'
+import type { CmsEntryStatus } from '#/db/schema'
 import { buildCmsEntrySearchCondition } from '#/lib/cms-entry-query'
 import { sanitizeCmsHtml } from '#/lib/cms-html'
 import {
@@ -12,7 +12,6 @@ import {
   getCmsEntryPayloadSchema,
   listCmsEntriesPayloadSchema,
   normalizeOptionalEntryText,
-  slugifyEntryTitle,
   updateCmsEntryPayloadSchema,
 } from '#/lib/cms-entry-validation'
 import type { AppDatabase } from '#/lib/role-service'
@@ -54,38 +53,22 @@ export interface CmsEntryAuthorSummary {
   name: string
 }
 
-export interface CmsEntryCoverAssetSummary {
-  id: string
-  url: string
-  filename: string
-  alt: string | null
-}
-
 export interface CmsEntryRecord {
   id: string
-  type: CmsEntryType
   title: string
-  slug: string
-  excerpt: string | null
   content: string
   status: CmsEntryStatus
-  publishedAt: string | null
   categoryId: string | null
   category: CmsEntryCategorySummary | null
   tags: Array<CmsEntryTagSummary>
-  coverAssetId: string | null
-  coverAsset: CmsEntryCoverAssetSummary | null
   authorId: string | null
   author: CmsEntryAuthorSummary | null
-  metaTitle: string | null
-  metaDescription: string | null
   createdAt: string
   updatedAt: string
 }
 
 export interface ListCmsEntriesQuery {
   search?: string
-  type?: CmsEntryType
   status?: CmsEntryStatus
   categoryId?: string
   page?: number
@@ -101,18 +84,11 @@ export interface ListCmsEntriesResult {
 }
 
 export interface CreateCmsEntryInput {
-  type: CmsEntryType
   title: string
-  slug?: string | null
-  excerpt?: string | null
   content?: string
   status?: CmsEntryStatus
-  publishedAt?: string | null
   categoryId?: string | null
   tagIds?: Array<string>
-  coverAssetId?: string | null
-  metaTitle?: string | null
-  metaDescription?: string | null
 }
 
 export interface UpdateCmsEntryInput extends CreateCmsEntryInput {
@@ -132,41 +108,6 @@ export interface DeleteCmsEntryResult {
   id: string
 }
 
-function resolvePublishedAt(
-  status: CmsEntryStatus,
-  rawPublishedAt: string | null | undefined,
-  existingPublishedAt?: Date | null,
-): Date | null {
-  const normalized = normalizeOptionalEntryText(rawPublishedAt)
-  if (normalized) {
-    return new Date(normalized)
-  }
-  if (rawPublishedAt === null) {
-    return status === 'published' ? new Date() : null
-  }
-  if (status === 'published') {
-    return existingPublishedAt ?? new Date()
-  }
-  return existingPublishedAt ?? null
-}
-
-function formatUniqueSlugError(type: CmsEntryType, slug: string): CmsEntryError {
-  const typeLabel = type === 'post' ? '文章' : '页面'
-  return new CmsEntryError(
-    `${typeLabel} Slug "${slug}" 已存在`,
-    'CONFLICT',
-    409,
-  )
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.message.includes('UNIQUE constraint failed') ||
-      error.message.includes('SQLITE_CONSTRAINT_UNIQUE'))
-  )
-}
-
 export async function hydrateCmsEntryRows(
   db: QueryableDb,
   rows: Array<typeof schema.cmsEntry.$inferSelect>,
@@ -179,16 +120,11 @@ export async function hydrateCmsEntryRows(
   const categoryIds = Array.from(
     new Set(rows.map((row) => row.categoryId).filter((id): id is string => Boolean(id))),
   )
-  const coverAssetIds = Array.from(
-    new Set(
-      rows.map((row) => row.coverAssetId).filter((id): id is string => Boolean(id)),
-    ),
-  )
   const authorIds = Array.from(
     new Set(rows.map((row) => row.authorId).filter((id): id is string => Boolean(id))),
   )
 
-  const [categories, coverAssets, authors, entryTagRows] = await Promise.all([
+  const [categories, authors, entryTagRows] = await Promise.all([
     categoryIds.length > 0
       ? db
           .select({
@@ -198,17 +134,6 @@ export async function hydrateCmsEntryRows(
           })
           .from(schema.cmsCategory)
           .where(inArray(schema.cmsCategory.id, categoryIds))
-      : Promise.resolve([]),
-    coverAssetIds.length > 0
-      ? db
-          .select({
-            id: schema.mediaAsset.id,
-            url: schema.mediaAsset.url,
-            filename: schema.mediaAsset.filename,
-            alt: schema.mediaAsset.alt,
-          })
-          .from(schema.mediaAsset)
-          .where(inArray(schema.mediaAsset.id, coverAssetIds))
       : Promise.resolve([]),
     authorIds.length > 0
       ? db
@@ -232,7 +157,6 @@ export async function hydrateCmsEntryRows(
   ])
 
   const categoryMap = new Map(categories.map((cat) => [cat.id, cat]))
-  const coverAssetMap = new Map(coverAssets.map((asset) => [asset.id, asset]))
   const authorMap = new Map(authors.map((author) => [author.id, author]))
   const tagsByEntryId = new Map<string, Array<CmsEntryTagSummary>>()
 
@@ -248,24 +172,14 @@ export async function hydrateCmsEntryRows(
 
   return rows.map((row) => ({
     id: row.id,
-    type: row.type,
     title: row.title,
-    slug: row.slug,
-    excerpt: row.excerpt,
     content: row.content,
     status: row.status,
-    publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
     categoryId: row.categoryId,
     category: row.categoryId ? (categoryMap.get(row.categoryId) ?? null) : null,
     tags: tagsByEntryId.get(row.id) ?? [],
-    coverAssetId: row.coverAssetId,
-    coverAsset: row.coverAssetId
-      ? (coverAssetMap.get(row.coverAssetId) ?? null)
-      : null,
     authorId: row.authorId,
     author: row.authorId ? (authorMap.get(row.authorId) ?? null) : null,
-    metaTitle: row.metaTitle,
-    metaDescription: row.metaDescription,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }))
@@ -282,7 +196,6 @@ export function createCmsEntryService(database: AppDatabase) {
 
   async function validateReferences(input: {
     categoryId: string | null
-    coverAssetId: string | null
     tagIds: Array<string>
   }) {
     if (input.categoryId) {
@@ -296,17 +209,6 @@ export function createCmsEntryService(database: AppDatabase) {
       }
     }
 
-    if (input.coverAssetId) {
-      const assets = await db
-        .select({ id: schema.mediaAsset.id })
-        .from(schema.mediaAsset)
-        .where(eq(schema.mediaAsset.id, input.coverAssetId))
-        .limit(1)
-      if (assets.length === 0) {
-        throw new CmsEntryError('所选封面媒体资源不存在', 'BAD_REQUEST', 400)
-      }
-    }
-
     if (input.tagIds.length > 0) {
       const existingTags = await db
         .select({ id: schema.cmsTag.id })
@@ -315,27 +217,6 @@ export function createCmsEntryService(database: AppDatabase) {
       if (existingTags.length !== input.tagIds.length) {
         throw new CmsEntryError('包含不存在的标签', 'BAD_REQUEST', 400)
       }
-    }
-  }
-
-  async function ensureUniqueTypeSlug(
-    type: CmsEntryType,
-    slug: string,
-    excludeId?: string,
-  ) {
-    const conditions = [
-      eq(schema.cmsEntry.type, type),
-      eq(schema.cmsEntry.slug, slug),
-      ...(excludeId ? [ne(schema.cmsEntry.id, excludeId)] : []),
-    ]
-    const existing = await db
-      .select({ id: schema.cmsEntry.id })
-      .from(schema.cmsEntry)
-      .where(and(...conditions))
-      .limit(1)
-
-    if (existing.length > 0) {
-      throw formatUniqueSlugError(type, slug)
     }
   }
 
@@ -375,9 +256,6 @@ export function createCmsEntryService(database: AppDatabase) {
       const offset = (page - 1) * pageSize
 
       const conditions = []
-      if (query.type) {
-        conditions.push(eq(schema.cmsEntry.type, query.type))
-      }
       if (query.status) {
         conditions.push(eq(schema.cmsEntry.status, query.status))
       }
@@ -451,45 +329,24 @@ export function createCmsEntryService(database: AppDatabase) {
       }
 
       const data = parsed.data
-      const slug =
-        normalizeOptionalEntryText(data.slug) ?? slugifyEntryTitle(data.title)
       const categoryId = normalizeOptionalEntryText(data.categoryId)
-      const coverAssetId = normalizeOptionalEntryText(data.coverAssetId)
       const tagIds = Array.from(new Set(data.tagIds ?? []))
 
-      await Promise.all([
-        ensureUniqueTypeSlug(data.type, slug),
-        validateReferences({ categoryId, coverAssetId, tagIds }),
-      ])
+      await validateReferences({ categoryId, tagIds })
 
       const id = crypto.randomUUID()
       const now = new Date()
-      const publishedAt = resolvePublishedAt(data.status, data.publishedAt)
 
-      try {
-        await db.insert(schema.cmsEntry).values({
-          id,
-          type: data.type,
-          title: data.title,
-          slug,
-          excerpt: normalizeOptionalEntryText(data.excerpt),
-          content: sanitizeCmsHtml(data.content),
-          status: data.status,
-          publishedAt,
-          categoryId,
-          coverAssetId,
-          authorId: options.authorId,
-          metaTitle: normalizeOptionalEntryText(data.metaTitle),
-          metaDescription: normalizeOptionalEntryText(data.metaDescription),
-          createdAt: now,
-          updatedAt: now,
-        })
-      } catch (error) {
-        if (isUniqueConstraintError(error)) {
-          throw formatUniqueSlugError(data.type, slug)
-        }
-        throw error
-      }
+      await db.insert(schema.cmsEntry).values({
+        id,
+        title: data.title,
+        content: sanitizeCmsHtml(data.content),
+        status: data.status,
+        categoryId,
+        authorId: options.authorId,
+        createdAt: now,
+        updatedAt: now,
+      })
 
       await syncEntryTags(id, tagIds)
       return this.getEntryById(id)
@@ -507,7 +364,7 @@ export function createCmsEntryService(database: AppDatabase) {
 
       const data = parsed.data
       const existingRows = await db
-        .select()
+        .select({ id: schema.cmsEntry.id })
         .from(schema.cmsEntry)
         .where(eq(schema.cmsEntry.id, data.id))
         .limit(1)
@@ -515,49 +372,22 @@ export function createCmsEntryService(database: AppDatabase) {
       if (existingRows.length === 0) {
         throw new CmsEntryError('内容不存在', 'NOT_FOUND', 404)
       }
-      const existing = existingRows[0]
 
-      const slug =
-        normalizeOptionalEntryText(data.slug) ?? slugifyEntryTitle(data.title)
       const categoryId = normalizeOptionalEntryText(data.categoryId)
-      const coverAssetId = normalizeOptionalEntryText(data.coverAssetId)
       const tagIds = Array.from(new Set(data.tagIds ?? []))
 
-      await Promise.all([
-        ensureUniqueTypeSlug(data.type, slug, data.id),
-        validateReferences({ categoryId, coverAssetId, tagIds }),
-      ])
+      await validateReferences({ categoryId, tagIds })
 
-      const publishedAt = resolvePublishedAt(
-        data.status,
-        data.publishedAt,
-        existing.publishedAt,
-      )
-
-      try {
-        await db
-          .update(schema.cmsEntry)
-          .set({
-            type: data.type,
-            title: data.title,
-            slug,
-            excerpt: normalizeOptionalEntryText(data.excerpt),
-            content: sanitizeCmsHtml(data.content),
-            status: data.status,
-            publishedAt,
-            categoryId,
-            coverAssetId,
-            metaTitle: normalizeOptionalEntryText(data.metaTitle),
-            metaDescription: normalizeOptionalEntryText(data.metaDescription),
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.cmsEntry.id, data.id))
-      } catch (error) {
-        if (isUniqueConstraintError(error)) {
-          throw formatUniqueSlugError(data.type, slug)
-        }
-        throw error
-      }
+      await db
+        .update(schema.cmsEntry)
+        .set({
+          title: data.title,
+          content: sanitizeCmsHtml(data.content),
+          status: data.status,
+          categoryId,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.cmsEntry.id, data.id))
 
       await syncEntryTags(data.id, tagIds)
       return this.getEntryById(data.id)

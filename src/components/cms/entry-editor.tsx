@@ -4,12 +4,15 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeftIcon,
-  ImageIcon,
   Loader2Icon,
+  PlusIcon,
   SaveIcon,
-  Trash2Icon,
 } from 'lucide-react'
 
+import {
+  CategoryFormDialog,
+  TagFormDialog,
+} from '#/components/cms-taxonomy-dialogs'
 import { MediaPickerDialog } from '#/components/cms/media-picker-dialog'
 import { RichTextEditor } from '#/components/cms/rich-text-editor'
 import { Alert, AlertDescription } from '#/components/ui/alert'
@@ -26,15 +29,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { Textarea } from '#/components/ui/textarea'
 import { createCmsEntryFn, updateCmsEntryFn } from '#/lib/cms-entry'
-import type { CmsEntryCoverAssetSummary, CmsEntryRecord } from '#/lib/cms-entry'
-import {
-  cmsEntryFormSchema,
-  slugifyEntryTitle,
-} from '#/lib/cms-entry-validation'
+import type { CmsEntryRecord } from '#/lib/cms-entry'
+import { cmsEntryFormSchema } from '#/lib/cms-entry-validation'
 import type { CmsEntryFormValues } from '#/lib/cms-entry-validation'
 import type { MediaAssetItem } from '#/lib/cms-media'
+import { listCategoriesFn, listTagsFn } from '#/lib/cms-taxonomy'
 import type { CmsCategoryRecord, CmsTagRecord } from '#/lib/cms-taxonomy'
 import { getErrorMessage } from '#/lib/error-message'
 
@@ -48,43 +48,22 @@ export interface EntryEditorProps {
   canUploadMedia?: boolean
 }
 
-function toDatetimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) {
-    return ''
-  }
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function fromDatetimeLocalValue(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    return null
-  }
-  const parsed = new Date(trimmed)
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
-}
-
 export function EntryEditor({
   mode,
   entry,
-  categories,
-  tags,
+  categories: initialCategories,
+  tags: initialTags,
   canWrite,
   canPublish,
   canUploadMedia = true,
 }: EntryEditorProps) {
   const router = useRouter()
-  const [slugTouched, setSlugTouched] = useState(Boolean(entry?.slug))
-  const [coverPreview, setCoverPreview] =
-    useState<CmsEntryCoverAssetSummary | null>(entry?.coverAsset ?? null)
-  const [mediaPickerTarget, setMediaPickerTarget] = useState<
-    'inline' | 'cover' | null
-  >(null)
+  const [categories, setCategories] =
+    useState<Array<CmsCategoryRecord>>(initialCategories)
+  const [tags, setTags] = useState<Array<CmsTagRecord>>(initialTags)
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
+  const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false)
   const [pendingInsertImage, setPendingInsertImage] = useState<{
     url: string
     alt?: string | null
@@ -95,43 +74,44 @@ export function EntryEditor({
   const form = useForm<CmsEntryFormValues>({
     resolver: zodResolver(cmsEntryFormSchema),
     defaultValues: {
-      type: entry?.type ?? 'post',
       title: entry?.title ?? '',
-      slug: entry?.slug ?? '',
-      excerpt: entry?.excerpt ?? '',
       content: entry?.content ?? '',
       status: entry?.status ?? 'draft',
-      publishedAt: toDatetimeLocalValue(entry?.publishedAt),
       categoryId: entry?.categoryId ?? '',
       tagIds: entry?.tags.map((tag) => tag.id) ?? [],
-      coverAssetId: entry?.coverAssetId ?? null,
-      metaTitle: entry?.metaTitle ?? '',
-      metaDescription: entry?.metaDescription ?? '',
     },
   })
 
-  const watchedTitle = form.watch('title')
-  const watchedStatus = form.watch('status')
   const isPublishedEntryWithoutPublishPerm =
     !canPublish && entry?.status === 'published'
 
   function handleMediaSelected(asset: MediaAssetItem) {
-    if (mediaPickerTarget === 'cover') {
-      form.setValue('coverAssetId', asset.id, { shouldDirty: true })
-      setCoverPreview({
-        id: asset.id,
-        url: asset.url,
-        filename: asset.filename,
-        alt: asset.alt,
-      })
-      return
-    }
+    setPendingInsertImage({
+      url: asset.url,
+      alt: asset.alt?.trim() || asset.filename,
+    })
+  }
 
-    if (mediaPickerTarget === 'inline') {
-      setPendingInsertImage({
-        url: asset.url,
-        alt: asset.alt?.trim() || asset.filename,
-      })
+  async function handleCategoryCreated() {
+    const previousIds = new Set(categories.map((cat) => cat.id))
+    const nextCategories = await listCategoriesFn()
+    setCategories(nextCategories)
+    const created = nextCategories.find((cat) => !previousIds.has(cat.id))
+    if (created) {
+      form.setValue('categoryId', created.id, { shouldDirty: true })
+    }
+  }
+
+  async function handleTagCreated() {
+    const previousIds = new Set(tags.map((tag) => tag.id))
+    const nextTags = await listTagsFn()
+    setTags(nextTags)
+    const created = nextTags.find((tag) => !previousIds.has(tag.id))
+    if (created) {
+      const current = form.getValues('tagIds')
+      if (!current.includes(created.id)) {
+        form.setValue('tagIds', [...current, created.id], { shouldDirty: true })
+      }
     }
   }
 
@@ -143,18 +123,11 @@ export function EntryEditor({
     setSubmitSuccess(null)
 
     const payload = {
-      type: values.type,
       title: values.title.trim(),
-      slug: values.slug.trim() || null,
-      excerpt: values.excerpt.trim() || null,
       content: values.content,
       status: values.status,
-      publishedAt: fromDatetimeLocalValue(values.publishedAt),
       categoryId: values.categoryId.trim() || null,
       tagIds: values.tagIds,
-      coverAssetId: values.coverAssetId,
-      metaTitle: values.metaTitle.trim() || null,
-      metaDescription: values.metaDescription.trim() || null,
     }
 
     try {
@@ -172,20 +145,12 @@ export function EntryEditor({
           },
         })
         form.reset({
-          type: updated.type,
           title: updated.title,
-          slug: updated.slug,
-          excerpt: updated.excerpt ?? '',
           content: updated.content,
           status: updated.status,
-          publishedAt: toDatetimeLocalValue(updated.publishedAt),
           categoryId: updated.categoryId ?? '',
           tagIds: updated.tags.map((tag) => tag.id),
-          coverAssetId: updated.coverAssetId,
-          metaTitle: updated.metaTitle ?? '',
-          metaDescription: updated.metaDescription ?? '',
         })
-        setCoverPreview(updated.coverAsset)
         setSubmitSuccess('内容已保存')
         await router.invalidate()
       }
@@ -257,87 +222,31 @@ export function EntryEditor({
       {!canPublish ? (
         <Alert>
           <AlertDescription>
-            当前角色无发布权限（cms:publish），仅可保存草稿或编辑正文，无法发布、定时发布或归档内容。
+            当前角色无发布权限（cms:publish），仅可保存草稿或编辑正文，无法发布或归档内容。
           </AlertDescription>
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Controller
-              control={form.control}
-              name="title"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="entry-title">标题</FieldLabel>
-                  <Input
-                    id="entry-title"
-                    placeholder="输入文章或页面标题..."
-                    disabled={!canWrite}
-                    {...field}
-                    onChange={(event) => {
-                      field.onChange(event)
-                      if (!slugTouched && mode === 'create') {
-                        form.setValue(
-                          'slug',
-                          event.target.value.trim()
-                            ? slugifyEntryTitle(event.target.value)
-                            : '',
-                        )
-                      }
-                    }}
-                  />
-                  {fieldState.error ? (
-                    <FieldError errors={[fieldState.error]} />
-                  ) : null}
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={form.control}
-              name="slug"
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <div className="flex items-center justify-between">
-                    <FieldLabel htmlFor="entry-slug">URL Slug</FieldLabel>
-                    {canWrite ? (
-                      <button
-                        type="button"
-                        className="text-xs text-muted-foreground underline hover:text-foreground"
-                        onClick={() => {
-                          setSlugTouched(true)
-                          form.setValue(
-                            'slug',
-                            watchedTitle.trim()
-                              ? slugifyEntryTitle(watchedTitle)
-                              : '',
-                            { shouldDirty: true },
-                          )
-                        }}
-                      >
-                        从标题生成
-                      </button>
-                    ) : null}
-                  </div>
-                  <Input
-                    id="entry-slug"
-                    placeholder="auto-generated-slug"
-                    disabled={!canWrite}
-                    {...field}
-                    onChange={(event) => {
-                      setSlugTouched(true)
-                      field.onChange(event)
-                    }}
-                  />
-                  {fieldState.error ? (
-                    <FieldError errors={[fieldState.error]} />
-                  ) : null}
-                </Field>
-              )}
-            />
-          </div>
+          <Controller
+            control={form.control}
+            name="title"
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="entry-title">标题</FieldLabel>
+                <Input
+                  id="entry-title"
+                  placeholder="输入内容标题..."
+                  disabled={!canWrite}
+                  {...field}
+                />
+                {fieldState.error ? (
+                  <FieldError errors={[fieldState.error]} />
+                ) : null}
+              </Field>
+            )}
+          />
 
           <Controller
             control={form.control}
@@ -348,7 +257,7 @@ export function EntryEditor({
                 <RichTextEditor
                   value={field.value}
                   onChange={field.onChange}
-                  onRequestMediaPicker={() => setMediaPickerTarget('inline')}
+                  onRequestMediaPicker={() => setMediaPickerOpen(true)}
                   pendingInsertImage={pendingInsertImage}
                   onPendingImageConsumed={() => setPendingInsertImage(null)}
                   disabled={!canWrite}
@@ -365,39 +274,6 @@ export function EntryEditor({
               <CardTitle className="text-sm">发布设置</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Controller
-                control={form.control}
-                name="type"
-                render={({ field }) => {
-                  const typeItems = [
-                    { value: 'post', label: '文章 (Post)' },
-                    { value: 'page', label: '页面 (Page)' },
-                  ]
-                  return (
-                    <Field>
-                      <FieldLabel htmlFor="entry-type">内容类型</FieldLabel>
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                        items={typeItems}
-                        disabled={!canWrite}
-                      >
-                        <SelectTrigger id="entry-type">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {typeItems.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  )
-                }}
-              />
-
               <Controller
                 control={form.control}
                 name="status"
@@ -433,31 +309,6 @@ export function EntryEditor({
                   )
                 }}
               />
-
-              <Controller
-                control={form.control}
-                name="publishedAt"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="entry-published-at">
-                      发布时间（支持定时发布）
-                    </FieldLabel>
-                    <Input
-                      id="entry-published-at"
-                      type="datetime-local"
-                      disabled={
-                        !canWrite ||
-                        !canPublish ||
-                        (watchedStatus !== 'published' && !field.value)
-                      }
-                      {...field}
-                    />
-                    {fieldState.error ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
             </CardContent>
           </Card>
 
@@ -479,7 +330,21 @@ export function EntryEditor({
                   ]
                   return (
                     <Field>
-                      <FieldLabel htmlFor="entry-category">分类</FieldLabel>
+                      <div className="flex items-center justify-between">
+                        <FieldLabel htmlFor="entry-category">分类</FieldLabel>
+                        {canWrite ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-1.5 text-xs"
+                            onClick={() => setCategoryDialogOpen(true)}
+                          >
+                            <PlusIcon className="mr-0.5 size-3" />
+                            新建分类
+                          </Button>
+                        ) : null}
+                      </div>
                       <Select
                         value={field.value || '__none__'}
                         onValueChange={(value) =>
@@ -509,9 +374,25 @@ export function EntryEditor({
                 name="tagIds"
                 render={({ field }) => (
                   <Field>
-                    <FieldLabel>标签</FieldLabel>
+                    <div className="flex items-center justify-between">
+                      <FieldLabel>标签</FieldLabel>
+                      {canWrite ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-1.5 text-xs"
+                          onClick={() => setTagDialogOpen(true)}
+                        >
+                          <PlusIcon className="mr-0.5 size-3" />
+                          新建标签
+                        </Button>
+                      ) : null}
+                    </div>
                     {tags.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">暂无标签</p>
+                      <p className="text-xs text-muted-foreground">
+                        暂无标签，可点击右上角快速新建
+                      </p>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {tags.map((tag) => {
@@ -545,141 +426,27 @@ export function EntryEditor({
               />
             </CardContent>
           </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">封面图片</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {coverPreview ? (
-                <div className="overflow-hidden rounded-md border">
-                  <img
-                    src={coverPreview.url}
-                    alt={coverPreview.alt ?? coverPreview.filename}
-                    className="h-36 w-full object-cover"
-                  />
-                  <div className="truncate border-t px-2.5 py-1.5 text-xs text-muted-foreground">
-                    {coverPreview.filename}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex h-24 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-                  未设置封面图片
-                </div>
-              )}
-
-              {canWrite ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setMediaPickerTarget('cover')}
-                  >
-                    <ImageIcon className="mr-1.5 size-4" />
-                    选择封面
-                  </Button>
-                  {coverPreview ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        form.setValue('coverAssetId', null, {
-                          shouldDirty: true,
-                        })
-                        setCoverPreview(null)
-                      }}
-                    >
-                      <Trash2Icon className="size-4" />
-                      <span className="sr-only">清除封面</span>
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">摘要与 SEO</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Controller
-                control={form.control}
-                name="excerpt"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="entry-excerpt">摘要</FieldLabel>
-                    <Textarea
-                      id="entry-excerpt"
-                      rows={3}
-                      placeholder="简短的内容摘要..."
-                      disabled={!canWrite}
-                      {...field}
-                    />
-                    {fieldState.error ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
-
-              <Controller
-                control={form.control}
-                name="metaTitle"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="entry-meta-title">SEO 标题</FieldLabel>
-                    <Input
-                      id="entry-meta-title"
-                      placeholder="可选，默认使用内容标题"
-                      disabled={!canWrite}
-                      {...field}
-                    />
-                    {fieldState.error ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
-
-              <Controller
-                control={form.control}
-                name="metaDescription"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="entry-meta-description">
-                      SEO 描述
-                    </FieldLabel>
-                    <Textarea
-                      id="entry-meta-description"
-                      rows={2}
-                      placeholder="可选，默认使用摘要"
-                      disabled={!canWrite}
-                      {...field}
-                    />
-                    {fieldState.error ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
-            </CardContent>
-          </Card>
         </div>
       </div>
 
       <MediaPickerDialog
-        open={mediaPickerTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setMediaPickerTarget(null)
-          }
-        }}
-        defaultType="image"
+        open={mediaPickerOpen}
+        onOpenChange={setMediaPickerOpen}
         onSelect={handleMediaSelected}
+      />
+
+      <CategoryFormDialog
+        open={categoryDialogOpen}
+        onOpenChange={setCategoryDialogOpen}
+        category={null}
+        onSuccess={handleCategoryCreated}
+      />
+
+      <TagFormDialog
+        open={tagDialogOpen}
+        onOpenChange={setTagDialogOpen}
+        tag={null}
+        onSuccess={handleTagCreated}
       />
     </form>
   )

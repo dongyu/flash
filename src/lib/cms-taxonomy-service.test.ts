@@ -92,9 +92,7 @@ describe('cmsTaxonomyService', () => {
 
       await db.insert(schema.cmsEntry).values({
         id: 'entry-1',
-        type: 'post',
         title: 'Hello',
-        slug: 'hello',
         content: 'Body',
         status: 'draft',
         categoryId: catA.id,
@@ -145,9 +143,7 @@ describe('cmsTaxonomyService', () => {
 
       await db.insert(schema.cmsEntry).values({
         id: 'entry-2',
-        type: 'post',
         title: 'Tagged Post',
-        slug: 'tagged-post',
         content: 'Body',
         status: 'draft',
       })

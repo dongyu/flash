@@ -1,7 +1,6 @@
 import * as Sentry from '@sentry/tanstackstart-react'
 import { createServerFn } from '@tanstack/react-start'
 
-import type { CmsEntryType } from '#/db/schema'
 import type { CmsEntryRecord, ListCmsEntriesResult } from '#/lib/cms-entry-service'
 import type {
   CmsPublicCategoryRecord,
@@ -22,9 +21,7 @@ export type {
 }
 
 export interface GetPublicEntryInput {
-  type: CmsEntryType
-  slug: string
-  preview?: boolean
+  id: string
 }
 
 export const listPublicPostsFn = createServerFn({ method: 'GET' })
@@ -62,12 +59,8 @@ export const getPublicEntryFn = createServerFn({ method: 'GET' })
   })
   .handler(async ({ data }): Promise<PublicEntryLookupResult | null> =>
     Sentry.startSpan({ name: 'cms.public.entry.get' }, async () => {
-      const [{ getRequestHeaders }, { getPublicEntryWithPreview }] =
-        await Promise.all([
-          import('@tanstack/react-start/server'),
-          import('#/lib/cms-public.server'),
-        ])
-      return getPublicEntryWithPreview(getRequestHeaders(), data)
+      const { getPublicEntryServer } = await import('#/lib/cms-public.server')
+      return getPublicEntryServer(data)
     }),
   )
 
