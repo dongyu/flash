@@ -229,12 +229,17 @@ export function createCmsEntryService(database: AppDatabase) {
       return
     }
 
-    await db.insert(schema.cmsEntryTag).values(
-      tagIds.map((tagId) => ({
-        entryId,
-        tagId,
-      })),
-    )
+    const now = new Date()
+    await db
+      .insert(schema.cmsEntryTag)
+      .values(
+        tagIds.map((tagId) => ({
+          entryId,
+          tagId,
+          createdAt: now,
+        })),
+      )
+      .onConflictDoNothing()
   }
 
   return {
