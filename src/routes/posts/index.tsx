@@ -189,51 +189,69 @@ function PublicPostsIndexPage() {
           <Controller
             name="category"
             control={filterForm.control}
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={(value) => {
-                  field.onChange(value)
-                }}
-              >
-                <SelectTrigger aria-label="按分类筛选">
-                  <SelectValue placeholder="全部分类" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部分类</SelectItem>
-                  {categories.map((category) => (
-                    <SelectItem key={category.id} value={category.slug}>
-                      {category.name} ({category.postCount})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            render={({ field }) => {
+              const categoryItems = [
+                { value: 'all', label: '全部分类' },
+                ...categories.map((category) => ({
+                  value: category.slug,
+                  label: `${category.name} (${category.postCount})`,
+                })),
+              ]
+              return (
+                <Select
+                  value={field.value}
+                  onValueChange={(value) => {
+                    field.onChange(value)
+                  }}
+                  items={categoryItems}
+                >
+                  <SelectTrigger aria-label="按分类筛选">
+                    <SelectValue placeholder="全部分类" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categoryItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )
+            }}
           />
 
           <Controller
             name="tag"
             control={filterForm.control}
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={(value) => {
-                  field.onChange(value)
-                }}
-              >
-                <SelectTrigger aria-label="按标签筛选">
-                  <SelectValue placeholder="全部标签" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部标签</SelectItem>
-                  {tags.map((tag) => (
-                    <SelectItem key={tag.id} value={tag.slug}>
-                      #{tag.name} ({tag.postCount})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            render={({ field }) => {
+              const tagItems = [
+                { value: 'all', label: '全部标签' },
+                ...tags.map((tag) => ({
+                  value: tag.slug,
+                  label: `#${tag.name} (${tag.postCount})`,
+                })),
+              ]
+              return (
+                <Select
+                  value={field.value}
+                  onValueChange={(value) => {
+                    field.onChange(value)
+                  }}
+                  items={tagItems}
+                >
+                  <SelectTrigger aria-label="按标签筛选">
+                    <SelectValue placeholder="全部标签" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {tagItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )
+            }}
           />
 
           <div className="flex items-center gap-2">

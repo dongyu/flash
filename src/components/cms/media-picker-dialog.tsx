@@ -171,19 +171,32 @@ export function MediaPickerDialog({
             <Controller
               control={form.control}
               name="type"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-28">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全部类型</SelectItem>
-                    <SelectItem value="image">图片</SelectItem>
-                    <SelectItem value="pdf">PDF</SelectItem>
-                    <SelectItem value="video">MP4</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
+              render={({ field }) => {
+                const typeItems = [
+                  { value: 'all', label: '全部类型' },
+                  { value: 'image', label: '图片' },
+                  { value: 'pdf', label: 'PDF' },
+                  { value: 'video', label: 'MP4' },
+                ]
+                return (
+                  <Select
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    items={typeItems}
+                  >
+                    <SelectTrigger className="w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {typeItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )
+              }}
             />
             <Button type="submit" variant="outline" size="sm">
               搜索

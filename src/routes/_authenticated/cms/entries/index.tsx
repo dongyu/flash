@@ -285,56 +285,94 @@ function CmsEntriesIndexPage() {
         <Controller
           control={filterForm.control}
           name="type"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger className="w-[130px]">
-                <SelectValue placeholder="类型" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部类型</SelectItem>
-                <SelectItem value="post">文章</SelectItem>
-                <SelectItem value="page">页面</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+          render={({ field }) => {
+            const typeItems = [
+              { value: 'all', label: '全部类型' },
+              { value: 'post', label: '文章' },
+              { value: 'page', label: '页面' },
+            ]
+            return (
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                items={typeItems}
+              >
+                <SelectTrigger className="w-[130px]">
+                  <SelectValue placeholder="类型" />
+                </SelectTrigger>
+                <SelectContent>
+                  {typeItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }}
         />
 
         <Controller
           control={filterForm.control}
           name="status"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger className="w-[130px]">
-                <SelectValue placeholder="状态" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部状态</SelectItem>
-                <SelectItem value="draft">草稿</SelectItem>
-                <SelectItem value="published">已发布</SelectItem>
-                <SelectItem value="archived">已归档</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+          render={({ field }) => {
+            const statusItems = [
+              { value: 'all', label: '全部状态' },
+              { value: 'draft', label: '草稿' },
+              { value: 'published', label: '已发布' },
+              { value: 'archived', label: '已归档' },
+            ]
+            return (
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                items={statusItems}
+              >
+                <SelectTrigger className="w-[130px]">
+                  <SelectValue placeholder="状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }}
         />
 
         <Controller
           control={filterForm.control}
           name="categoryId"
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="全部分类" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部分类</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          render={({ field }) => {
+            const categoryItems = [
+              { value: 'all', label: '全部分类' },
+              ...categories.map((cat) => ({
+                value: cat.id,
+                label: cat.name,
+              })),
+            ]
+            return (
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                items={categoryItems}
+              >
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue placeholder="全部分类" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categoryItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          }}
         />
 
         <Button type="submit" variant="secondary">

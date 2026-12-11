@@ -512,52 +512,70 @@ export function EntryEditor({
               <Controller
                 control={form.control}
                 name="type"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="entry-type">内容类型</FieldLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={!canWrite}
-                    >
-                      <SelectTrigger id="entry-type">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="post">文章 (Post)</SelectItem>
-                        <SelectItem value="page">页面 (Page)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
+                render={({ field }) => {
+                  const typeItems = [
+                    { value: 'post', label: '文章 (Post)' },
+                    { value: 'page', label: '页面 (Page)' },
+                  ]
+                  return (
+                    <Field>
+                      <FieldLabel htmlFor="entry-type">内容类型</FieldLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        items={typeItems}
+                        disabled={!canWrite}
+                      >
+                        <SelectTrigger id="entry-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {typeItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )
+                }}
               />
 
               <Controller
                 control={form.control}
                 name="status"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="entry-status">发布状态</FieldLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={!canWrite || isPublishedEntryWithoutPublishPerm}
-                    >
-                      <SelectTrigger id="entry-status">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="draft">草稿 (Draft)</SelectItem>
-                        <SelectItem value="published" disabled={!canPublish}>
-                          已发布 (Published)
-                        </SelectItem>
-                        <SelectItem value="archived" disabled={!canPublish}>
-                          已归档 (Archived)
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
+                render={({ field }) => {
+                  const statusItems = [
+                    { value: 'draft', label: '草稿 (Draft)' },
+                    { value: 'published', label: '已发布 (Published)' },
+                    { value: 'archived', label: '已归档 (Archived)' },
+                  ]
+                  return (
+                    <Field>
+                      <FieldLabel htmlFor="entry-status">发布状态</FieldLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        items={statusItems}
+                        disabled={!canWrite || isPublishedEntryWithoutPublishPerm}
+                      >
+                        <SelectTrigger id="entry-status">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="draft">草稿 (Draft)</SelectItem>
+                          <SelectItem value="published" disabled={!canPublish}>
+                            已发布 (Published)
+                          </SelectItem>
+                          <SelectItem value="archived" disabled={!canPublish}>
+                            已归档 (Archived)
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )
+                }}
               />
 
               <Controller
@@ -595,30 +613,39 @@ export function EntryEditor({
               <Controller
                 control={form.control}
                 name="categoryId"
-                render={({ field }) => (
-                  <Field>
-                    <FieldLabel htmlFor="entry-category">分类</FieldLabel>
-                    <Select
-                      value={field.value || '__none__'}
-                      onValueChange={(value) =>
-                        field.onChange(value === '__none__' ? '' : value)
-                      }
-                      disabled={!canWrite}
-                    >
-                      <SelectTrigger id="entry-category">
-                        <SelectValue placeholder="选择分类" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">无分类</SelectItem>
-                        {categories.map((cat) => (
-                          <SelectItem key={cat.id} value={cat.id}>
-                            {cat.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
+                render={({ field }) => {
+                  const categoryItems = [
+                    { value: '__none__', label: '无分类' },
+                    ...categories.map((cat) => ({
+                      value: cat.id,
+                      label: cat.name,
+                    })),
+                  ]
+                  return (
+                    <Field>
+                      <FieldLabel htmlFor="entry-category">分类</FieldLabel>
+                      <Select
+                        value={field.value || '__none__'}
+                        onValueChange={(value) =>
+                          field.onChange(value === '__none__' ? '' : value)
+                        }
+                        items={categoryItems}
+                        disabled={!canWrite}
+                      >
+                        <SelectTrigger id="entry-category">
+                          <SelectValue placeholder="选择分类" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categoryItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  )
+                }}
               />
 
               <Controller
