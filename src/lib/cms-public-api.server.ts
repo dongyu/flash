@@ -48,13 +48,15 @@ export async function handlePublicPostsApiRequest(
   }
 }
 
-export async function handlePublicPostBySlugApiRequest(
+async function handlePublicEntryBySlugApiRequest(
+  type: 'post' | 'page',
   slug: string,
+  notFoundMessage: string,
   deps?: CmsPublicServerDeps,
 ): Promise<Response> {
   const entry = await createCmsPublicService(deps?.db ?? db).getPublicEntryBySlug(
     {
-      type: 'post',
+      type,
       slug,
       includeUnpublished: false,
       now: deps?.now,
@@ -62,30 +64,24 @@ export async function handlePublicPostBySlugApiRequest(
   )
 
   if (!entry) {
-    return jsonPublic({ error: '文章不存在' }, 404)
+    return jsonPublic({ error: notFoundMessage }, 404)
   }
 
   return jsonPublic(entry, 200)
 }
 
-export async function handlePublicPageBySlugApiRequest(
+export function handlePublicPostBySlugApiRequest(
   slug: string,
   deps?: CmsPublicServerDeps,
 ): Promise<Response> {
-  const entry = await createCmsPublicService(deps?.db ?? db).getPublicEntryBySlug(
-    {
-      type: 'page',
-      slug,
-      includeUnpublished: false,
-      now: deps?.now,
-    },
-  )
+  return handlePublicEntryBySlugApiRequest('post', slug, '文章不存在', deps)
+}
 
-  if (!entry) {
-    return jsonPublic({ error: '页面不存在' }, 404)
-  }
-
-  return jsonPublic(entry, 200)
+export function handlePublicPageBySlugApiRequest(
+  slug: string,
+  deps?: CmsPublicServerDeps,
+): Promise<Response> {
+  return handlePublicEntryBySlugApiRequest('page', slug, '页面不存在', deps)
 }
 
 export async function handlePublicCategoriesApiRequest(

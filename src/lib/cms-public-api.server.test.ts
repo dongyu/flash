@@ -333,7 +333,6 @@ describe('cms public API and preview auth', () => {
   it('allows draft/scheduled/archived preview only for authenticated sessions with cms:read', async () => {
     const ctx = await setupCmsPublicTestData()
     try {
-      // Unauthenticated preview -> null
       const unauthDraft = await getPublicEntryWithPreview(
         new Headers(),
         { type: 'post', slug: 'draft-post', preview: true },
@@ -341,7 +340,6 @@ describe('cms public API and preview auth', () => {
       )
       expect(unauthDraft).toBeNull()
 
-      // Authenticated without cms:read -> null
       const viewerDraft = await getPublicEntryWithPreview(
         ctx.viewerHeaders,
         { type: 'post', slug: 'draft-post', preview: true },
@@ -349,7 +347,6 @@ describe('cms public API and preview auth', () => {
       )
       expect(viewerDraft).toBeNull()
 
-      // Authenticated with cms:read (editor) -> allowed
       const editorDraft = await getPublicEntryWithPreview(
         ctx.editorHeaders,
         { type: 'post', slug: 'draft-post', preview: true },

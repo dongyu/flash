@@ -1,44 +1,19 @@
 import { z } from 'zod'
 
+import { normalizeOptionalText, slugifyText } from '#/lib/cms-slug'
+
 export const TAXONOMY_NAME_MAX_LENGTH = 100
 export const TAXONOMY_SLUG_MAX_LENGTH = 100
 export const TAXONOMY_DESCRIPTION_MAX_LENGTH = 500
 export const TAXONOMY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-export function normalizeOptionalTaxonomyText(
-  value: string | null | undefined,
-): string | null {
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : null
-}
-
-function fnv1aHash(input: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(36)
-}
+export const normalizeOptionalTaxonomyText = normalizeOptionalText
 
 export function slugifyTaxonomyName(name: string): string {
-  const normalized = name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, TAXONOMY_SLUG_MAX_LENGTH)
-    .replace(/-+$/g, '')
-
-  if (normalized.length > 0) {
-    return normalized
-  }
-
-  return `item-${fnv1aHash(name.trim())}`
+  return slugifyText(name, {
+    maxLength: TAXONOMY_SLUG_MAX_LENGTH,
+    fallbackPrefix: 'item',
+  })
 }
 
 export const taxonomyIdSchema = z.string().trim().min(1, 'ID 不能为空')

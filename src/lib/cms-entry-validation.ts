@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import type { CmsEntryStatus, CmsEntryType } from '#/db/schema'
+import { normalizeOptionalText, slugifyText } from '#/lib/cms-slug'
 
 export const CMS_ENTRY_TYPES = ['post', 'page'] as const satisfies ReadonlyArray<CmsEntryType>
 export const CMS_ENTRY_STATUSES = [
@@ -18,40 +19,13 @@ export const ENTRY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 export const DEFAULT_CMS_ENTRIES_PAGE_SIZE = 20
 
-export function normalizeOptionalEntryText(
-  value: string | null | undefined,
-): string | null {
-  if (typeof value !== 'string') {
-    return null
-  }
-  const trimmed = value.trim()
-  return trimmed.length > 0 ? trimmed : null
-}
-
-function fnv1aHash(input: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(36)
-}
+export const normalizeOptionalEntryText = normalizeOptionalText
 
 export function slugifyEntryTitle(title: string): string {
-  const normalized = title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, ENTRY_SLUG_MAX_LENGTH)
-    .replace(/-+$/g, '')
-
-  if (normalized.length > 0) {
-    return normalized
-  }
-
-  return `entry-${fnv1aHash(title.trim())}`
+  return slugifyText(title, {
+    maxLength: ENTRY_SLUG_MAX_LENGTH,
+    fallbackPrefix: 'entry',
+  })
 }
 
 export const entryIdSchema = z.string().trim().min(1, 'ID 不能为空')

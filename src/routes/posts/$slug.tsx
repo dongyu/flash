@@ -13,6 +13,10 @@ import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Badge } from '#/components/ui/badge'
 import { buttonVariants } from '#/components/ui/button'
 import { getPublicEntryFn } from '#/lib/cms-public'
+import {
+  buildPublicEntryHead,
+  getPreviewStatusLabel,
+} from '#/lib/cms-public-head'
 import { parsePublicEntryPreviewSearch } from '#/lib/cms-public-validation'
 import type { PublicEntryPreviewSearchParams } from '#/lib/cms-public-validation'
 
@@ -51,25 +55,8 @@ export const Route = createFileRoute('/posts/$slug')({
   validateSearch: (search) => parsePublicEntryPreviewSearch(search),
   loaderDeps: getPublicEntryLoaderDeps,
   loader: ({ params, deps }) => loadPublicPostDetail(params.slug, deps),
-  head: ({ loaderData }) => {
-    const entry = loaderData?.entry
-    if (!entry) {
-      return {
-        meta: [{ title: '文章未找到 · Flash' }],
-      }
-    }
-    const title = entry.metaTitle || entry.title
-    const description = entry.metaDescription || entry.excerpt || ''
-    return {
-      meta: [
-        { title },
-        ...(description ? [{ name: 'description', content: description }] : []),
-        ...(loaderData.isPreview
-          ? [{ name: 'robots', content: 'noindex, nofollow' }]
-          : []),
-      ],
-    }
-  },
+  head: ({ loaderData }) =>
+    buildPublicEntryHead(loaderData, '文章未找到 · Flash'),
   notFoundComponent: PublicPostNotFound,
   component: PublicPostDetailPage,
 })
@@ -87,19 +74,6 @@ function formatEntryDate(iso: string | null): string {
     month: 'long',
     day: 'numeric',
   })
-}
-
-function getPreviewStatusLabel(status: string): string {
-  switch (status) {
-    case 'draft':
-      return '草稿'
-    case 'archived':
-      return '已归档'
-    case 'published':
-      return '定时发布（未到发布时间）'
-    default:
-      return status
-  }
 }
 
 function PublicPostNotFound() {

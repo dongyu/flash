@@ -160,6 +160,7 @@ function CmsEntriesIndexPage() {
   const { entriesResult, categories } = Route.useLoaderData()
 
   const canWrite = hasPermission(user, PERMISSIONS.CMS_WRITE)
+  const canPublish = hasPermission(user, PERMISSIONS.CMS_PUBLISH)
   const [deleteTarget, setDeleteTarget] = useState<CmsEntryRecord | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -420,7 +421,7 @@ function CmsEntriesIndexPage() {
                         {canWrite ? '编辑' : '查看'}
                       </Link>
 
-                      {canWrite ? (
+                      {canPublish ? (
                         <Button
                           type="button"
                           variant="ghost"
